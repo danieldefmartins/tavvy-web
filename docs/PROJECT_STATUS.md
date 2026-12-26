@@ -1,6 +1,6 @@
 # Tavvy current engineering status
 
-## Reviews: the short answer — December 26, 2026 (built, NOT released)
+## Reviews: the short answer — December 26, 2026 (web released)
 
 Branch `feature/review-look-20261226`. Search cards and the place Overview now open with a
 short answer instead of rows: one sentence, up to three facts (Known for, Feels, Heads Up) and
@@ -13,7 +13,8 @@ only; labels are translated in 17 languages and review words stay as written.
 Browser renders used fictional reviews on real pages; no data was written.
 
 Checks: TypeScript, production build, 13 new rule tests and the existing suites (no new
-failures against the base branch). Not done: owner approval, release.
+failures against the base branch). Released to main December 26 with owner approval. Four older
+browser tests still expect the previous rows. Map cards load reviews ten at a time.
 
 ## Privacy-page correction — October 9, 2026 (live)
 
