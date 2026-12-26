@@ -373,14 +373,14 @@ export default function PlaceScreen({ config, hrefs, onAddReview, onBack, onSave
         </nav>
 
         {activeTab === 'overview' && <section className="section review-teaser" aria-label="Tavvy review summary">
-          {/* The grid's own "Reviews · N people" line is the heading here; no second title above it. */}
-          <PlaceReviewGrid mode="compact" summary={reviewSummary} onOpen={(section, topic) => openReviews(topic.label, section)} action={<button type="button" className="text-link" onClick={() => openReviews()}>{copy('See experiences')} →</button>} />
+          {/* The short answer is the heading here; no second title above it. */}
+          <PlaceReviewGrid mode="answer" summary={reviewSummary} onOpen={(section, topic) => openReviews(topic.label, section)} action={<button type="button" className="text-link" onClick={() => openReviews()}>{copy('See experiences')} →</button>} />
         </section>}
 
 
-        {activeTab === 'overview' && <div className="section">
+        {activeTab === 'overview' && !!(config.description || config.popular?.length) && <div className="section">
           <div className="tp-head"><span className="tp-badge">✦ Tavvy Places</span></div>
-          {config.description ? <p className="about">{config.description}</p> : <p className="review-note">{copy('More recent reviews needed')}</p>}
+          {config.description && <p className="about">{config.description}</p>}
           {config.popular?.length > 0 && <div className="tags"><span className="tags-label">{config.popularLabel}</span>{config.popular.map((t, i) => <span className="tag" key={i}>{t}</span>)}</div>}
         </div>}
 

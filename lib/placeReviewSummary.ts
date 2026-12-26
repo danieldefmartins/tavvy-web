@@ -1,3 +1,4 @@
+import { buildPlaceAnswer, PlaceAnswer } from './placeAnswer';
 import { coreForCategory, EvidenceSubject, isCurrentWarning, PlaceEvidence, secondaryGoodSignals, SERIOUS_ISSUE } from './placeEvidence';
 
 export type ReviewTileKey = 'main' | 'good' | 'vibe' | 'headsup';
@@ -12,7 +13,7 @@ export interface ReviewSummaryTile {
 export interface ReviewTopic { label: string; count: number; tone: 'positive' | 'neutral' | 'concern'; slug?: string; lastReportedAt?: string; older?: boolean }
 export interface ReviewSection { key: ReviewTileKey; title: string; topics: ReviewTopic[] }
 export interface ReviewPractical { label: string; count: number }
-export interface PlaceReviewSummary { status: ReviewSummaryStatus; tiles: ReviewSummaryTile[]; recentReviewers?: number; coreLabel?: string; sections?: ReviewSection[]; practical?: ReviewPractical[] }
+export interface PlaceReviewSummary { status: ReviewSummaryStatus; tiles: ReviewSummaryTile[]; recentReviewers?: number; coreLabel?: string; sections?: ReviewSection[]; practical?: ReviewPractical[]; answer?: PlaceAnswer }
 
 /** Compact projection of the same recent, independent reports used on place details. */
 export function buildPlaceReviewSummary(evidence?: PlaceEvidence | null, category?: EvidenceSubject, status?: ReviewSummaryStatus): PlaceReviewSummary {
@@ -40,7 +41,9 @@ export function buildPlaceReviewSummary(evidence?: PlaceEvidence | null, categor
   ];
   // Practical details (cash only, reservations) are facts to know, never quality complaints.
   const practical: ReviewPractical[] = !unavailable && evidence ? evidence.practical.map(item => ({ label: item.label, count: item.reports })) : [];
-  return { status: state, coreLabel, sections, practical, recentReviewers: unavailable ? undefined : evidence?.recentReviewers, tiles: [
+  const people = evidence?.recentReviewers || 0;
+  const answer = !unavailable && people ? buildPlaceAnswer(sections, people, category, evidence?.leads) : undefined;
+  return { status: state, coreLabel, sections, practical, answer, recentReviewers: unavailable ? undefined : evidence?.recentReviewers, tiles: [
     { key: 'main', title: 'The Main Thing', detail: core ? `${coreLabel}: ${core.label}` : coreLabel, count: core?.reports,
       note: unavailable || (evidence?.coreConcerns.length ? 'Recent concerns reported' : core ? undefined : 'More recent reviews needed') },
     { key: 'good', title: 'The Good', detail: unavailable || good?.label || 'More recent reviews needed', count: good?.reports },

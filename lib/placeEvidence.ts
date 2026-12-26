@@ -2,7 +2,7 @@ import { rvPlaceBucket } from './rvCategories';
 
 export type EvidenceSubject = string | { category?: string | null; subcategory?: string | null };
 export type EvidenceCategory = 'good' | 'vibe' | 'headsup';
-export const EVIDENCE_RULES_VERSION = '2026-09-21.1';
+export const EVIDENCE_RULES_VERSION = '2026-12-26.1';
 export type EvidenceDataStatus = 'ready' | 'empty' | 'unavailable';
 export type WarningStatus = 'current' | 'unconfirmed' | 'faded' | 'improved';
 
@@ -38,6 +38,8 @@ export interface PlaceEvidence {
   warnings: WarningEvidence[];
   practical: { label: string; reports: number; lastReportedAt: string }[];
   recentReviewers: number;
+  /** The word that holds the top spot of each group. A newer word takes it only once it leads by two people. */
+  leads?: { main?: string; good?: string; vibe?: string };
   aspectSupport?: Record<string, { positive: number; concerns: number; respondents: number }>;
   confidence: 'limited' | 'developing' | 'strong';
 }
@@ -56,6 +58,9 @@ const CORE: Record<string, CoreDefinition> = {
   wifi_hotspot: { label: 'The connection', match: /wifi|signal|connection|speed|reliable|internet/i },
   water_fill_station: { label: 'The water stop', match: /water|access|fill|pressure|working/i },
   propane_station: { label: 'The refill', match: /propane|refill|service|wait|price/i },
+  pool: { label: 'The pool', match: /pool|water|clean|chairs?|shade|view/i },
+  airport_lounge: { label: 'The lounge', match: /food|drink|seat|clean|quiet|shower|crowd/i },
+  show: { label: 'The show', match: /show|perform|sound|view|seat|act|story/i },
   airport: { label: 'The travel experience', match: /terminal|security|navigation|clean|wait|service/i },
   attraction: { label: 'The experience', match: /ride|show|fun|experience|wait|value/i },
   entertainment: { label: 'The experience', match: /show|performance|fun|experience|value/i },
@@ -66,7 +71,7 @@ const CORE: Record<string, CoreDefinition> = {
   health: { label: 'The care', match: /care|service|professional|clean|wait/i },
   fitness: { label: 'The workout', match: /equipment|class|trainer|clean|workout/i },
   automotive: { label: 'The service', match: /service|repair|fuel|quality|wait|price/i },
-  home_services: { label: 'The work', match: /quality|work|reliable|professional|service/i },
+  home_services: { label: 'The work', match: /quality|work(?!site)|reliable|professional|unfinished|sloppy/i },
   professional: { label: 'The service', match: /expert|professional|service|reliable|result/i },
   financial: { label: 'The service', match: /service|help|clear|trust|wait/i },
   pets: { label: 'The pet care', match: /care|gentle|clean|service|pet/i },
@@ -115,6 +120,12 @@ export function coreForCategory(subject?: EvidenceSubject): CoreDefinition {
   const exactKey = key.replace(/ /g, '_');
   const exact = CORE[exactKey] || CORE[exactKey.replace(/s$/, '')];
   if (exact) return exact;
+  if (/\b(swimming pools?|pools?|hot tubs?)\b/.test(key) && !/\b(hall|table|billiard\w*|service|contractor|clean\w*|builder|repair)\b/.test(key)) return CORE.pool;
+  if (/\b(airport|airline|vip) lounges?\b/.test(key)) return CORE.airport_lounge;
+  if (/^(show|shows|live show|parade|fireworks|theaters?|theatres?)$/.test(key)) return CORE.show;
+  if (/\b(airport gates?|gates?|terminals?|baggage claim|security checkpoint)\b/.test(key)) return CORE.airport;
+  if (/\b(dentists?|orthodontists?|doctors?|physicians?|medical|clinics?|hospitals?|urgent care|optometrists?|chiropractors?|therapists?|pharmac(?:y|ies))\b/.test(key)) return CORE.health;
+  if (/\b(contractors?|remodel\w*|plumb\w*|electricians?|roof\w*|painters?|landscap\w*|hvac|handyman|movers?|cleaning services?)\b/.test(key)) return CORE.home_services;
   if (/\b(restrooms?|bathrooms?|toilets?|public showers?)\b/.test(key)) return CORE.restroom;
   if (/\b(laundromats?|laundry)\b/.test(key)) return CORE.laundry;
   if (/\b(mobile coffee|coffee carts?)\b/.test(key)) return CORE.cafe;
@@ -173,6 +184,21 @@ export function buildPlaceEvidence(visits: EvidenceVisit[], category?: EvidenceS
   };
   const core = coreForCategory(category);
   const coreSignals = count(['good', 'vibe'], core.match).slice(0, 4);
+  // Replay the window oldest first, so every reader names the same holder without stored state.
+  const ordered = [...recent].sort((a, b) => Date.parse(a.visitedAt) - Date.parse(b.visitedAt) || a.reviewId.localeCompare(b.reviewId));
+  const holder = (categories: EvidenceCategory[], counts: (signal: { slug: string; label: string }) => boolean) => {
+    const people = new Map<string, { label: string; users: Set<string> }>();
+    let lead: string | undefined;
+    for (const visit of ordered) for (const signal of visit.signals) {
+      if (!categories.includes(signal.category) || !counts(signal)) continue;
+      const key = signalKey(signal);
+      if (!people.has(key)) people.set(key, { label: signal.label, users: new Set() });
+      people.get(key)!.users.add(reviewerKey(visit));
+      if (!lead || people.get(key)!.users.size - people.get(lead)!.users.size >= 2) lead = key;
+    }
+    return lead ? people.get(lead)!.label : undefined;
+  };
+  const isCore = (signal: { slug: string; label: string }) => core.match.test(signalText(signal));
   const warningKeys = new Map<string, { slug: string; label: string; visits: Map<string, EvidenceVisit> }>();
   for (const visit of valid) for (const signal of visit.signals) {
     if (signal.category !== 'headsup') continue;
@@ -220,6 +246,7 @@ export function buildPlaceEvidence(visits: EvidenceVisit[], category?: EvidenceS
   return {
     aspectSupport, dataStatus: valid.length ? 'ready' : 'empty', rulesVersion: EVIDENCE_RULES_VERSION, asOf: now.toISOString(),
     coreLabel: core.label, coreSignals,
+    leads: { main: holder(['good', 'vibe'], isCore), good: holder(['good'], signal => !isCore(signal)), vibe: holder(['vibe'], () => true) },
     coreConcerns: warnings.filter(w => isCurrentWarning(w) && core.match.test(signalText(w))).map(w => ({ slug: w.slug, label: w.label, reports: w.recentReports || w.reports })),
     goodSignals: count('good').slice(0, 20), vibeSignals: count('vibe').slice(0, 20), warnings, practical,
     recentReviewers: new Set(recent.map(reviewerKey)).size,

@@ -213,7 +213,8 @@ function PlaceDetailContent({resolvedPlaceId}:{resolvedPlaceId?:string}) {
     groups,
     description: p.description || undefined as any,
     popularLabel: 'Top signals',
-    popular: (g.good || []).slice(0, 4).map((s: any) => s.label),
+    // The short answer above is the only summary; all-time words here could contradict it.
+    popular: [],
     info: [
       ...(!cruiseVenue && (p.street || p.city) ? [{ icon: '📍', main: [p.street, p.city, p.region].filter(Boolean).join(', '), act: 'Directions', href: directions }] : []),
       ...(p.openLine || hoursPairs.length ? [{ icon: '🕐', main: p.openLine || 'Hours', hours: hoursPairs.length ? hoursPairs : undefined }] : []),
