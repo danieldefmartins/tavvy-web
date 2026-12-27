@@ -5,7 +5,7 @@ const withPWA = require('next-pwa')({
   register: true,
   skipWaiting: true,
   // Large template originals load through optimized images when needed.
-  publicExcludes: ['!noprecache/**/*', '!images/ecard-examples/**/*'],
+  publicExcludes: ['!noprecache/**/*', '!images/ecard-examples/**/*', '!images/ecard-designs/**/*'],
   disable: process.env.NODE_ENV === 'development',
 });
 

@@ -553,3 +553,11 @@ invented numbers, "clicks" that no column stores, and an upgrade banner for feat
 not exist. Pasted outside forms now run in their own frame, never inside the page. The old
 separate preview page opens the editor. Per-link taps still need a database column.
 Tests: `ecard-visits-messages.test.cjs`, `ecard-delete-media.test.cjs`, `ecard-studio.e2e.cjs`.
+
+Landing and designs pages (same day). `/ecard` is one short page; `/ecard/templates` loads
+pictures instead of 123 live frames. All 123 pictures come from the real renderer
+(`node scripts/render-ecard-designs.cjs BASE`; run it again whenever card design changes).
+Removed claims that were not true or not checked: 13/14 designs, competitor prices, Wallet.
+Apple and Google Wallet were never configured, so their buttons only appear once the pass
+credentials exist in the environment. App Store links now open Tavvy; the Google Play links
+were removed because no Android app is published.

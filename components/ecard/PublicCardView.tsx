@@ -160,7 +160,7 @@ const SIGNAL_KEY_MAP: Record<string, string> = {
   'Loves Animals': 'signalLovesAnimals', 'Gentle': 'signalGentle', 'Clean Facility': 'signalCleanFacility', 'Friendly': 'signalFriendly',
 };
 
-export default function PublicCardView({ cardData: initialCardData, error: initialError, isPreview = false, previewOnly = false }: PageProps) {
+export default function PublicCardView({ cardData: initialCardData, error: initialError, isPreview = false, previewOnly = false, wallets }: PageProps) {
   const copy = useReleaseCopy();
   const { t } = useTranslation();
   const [storedCardData, setCardData] = useState<CardData | null>(initialCardData);
@@ -592,17 +592,11 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
           <h2 style={styles.ctaTitle}>Create Your Own Digital Card</h2>
           <p style={styles.ctaSubtitle}>Free forever. Share anywhere.</p>
           <div style={styles.appButtons}>
-            <a href="https://apps.apple.com/app/tavvy" target="_blank" rel="noopener noreferrer" style={styles.appStoreButton}>
+            <a href="https://apps.apple.com/app/id6757459028" target="_blank" rel="noopener noreferrer" style={styles.appStoreButton}>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="white">
                 <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z"/>
               </svg>
               <span>App Store</span>
-            </a>
-            <a href="https://play.google.com/store/apps/details?id=com.tavvy.app" target="_blank" rel="noopener noreferrer" style={styles.playStoreButton}>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="white">
-                <path d="M3,20.5V3.5C3,2.91 3.34,2.39 3.84,2.15L13.69,12L3.84,21.85C3.34,21.6 3,21.09 3,20.5M16.81,15.12L6.05,21.34L14.54,12.85L16.81,15.12M20.16,10.81C20.5,11.08 20.75,11.5 20.75,12C20.75,12.5 20.53,12.9 20.18,13.18L17.89,14.5L15.39,12L17.89,9.5L20.16,10.81M6.05,2.66L16.81,8.88L14.54,11.15L6.05,2.66Z"/>
-              </svg>
-              <span>Google Play</span>
             </a>
           </div>
         </div>
@@ -1553,6 +1547,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
               <button 
                 onClick={() => setShowEndorsementPopup(true)}
                 className="crown-btn"
+                aria-label={t('ecard.endorse', { defaultValue: 'Endorse' })}
                 style={{
                   ...styles.crownButton,
                   // Premium Hero overlaps its content onto the photo by80px.
@@ -1568,7 +1563,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                 }}
               >
                 <svg width="17" height="17" viewBox="0 0 24 24" fill={isLight ? '#8A05BE' : '#ffffff'} aria-hidden="true"><path d="M20.8 5.600a5.4 5.4 0 0 0-7.7 0L12 6.700l-1.1-1.100a5.4 5.4 0 0 0-7.7 7.700L12 22l8.8-8.700a5.4 5.4 0 0 0 0-7.700z"/></svg>
-                <span style={{ ...styles.crownCount, color: isLight ? '#1a1a1a' : '#ffffff', textShadow: 'none', fontSize: endorsements ? '16px' : '14px', fontWeight: '700' }}>{endorsementTotalsUnavailable ? '—' : endorsements || t('ecard.endorse', { defaultValue: 'Endorse' })}</span>
+                <span style={{ ...styles.crownCount, color: isLight ? '#1a1a1a' : '#ffffff', textShadow: 'none', fontSize: endorsements ? '16px' : '14px', fontWeight: '700' }}>{endorsementTotalsUnavailable ? '—' : endorsements || (templateLayout === 'blogger' ? '' : t('ecard.endorse', { defaultValue: 'Endorse' }))}</span>
                 <svg width="10" height="6" viewBox="0 0 10 6" fill="none" style={{ opacity: 0.6, display: endorsements ? undefined : 'none' }}>
                   <path d="M1 1L5 5L9 1" stroke={isLight ? '#333333' : '#ffffff'} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
                 </svg>
@@ -3572,13 +3567,13 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
             {/* ═══ CARD FOOTER ═══ */}
           <div style={{ width: '100%', marginTop: isNonClassicCivic ? 12 : 20, padding: isNonClassicCivic ? '0 20px 16px' : '0', display: 'flex', flexDirection: 'column' as const, alignItems: 'center', gap: 12 }}>
 
-            <div style={{ display: 'flex', justifyContent: 'center', gap: 28, width: '100%', padding: '4px 0' }}>
-              {([['Apple Wallet', '/apple-wallet-icon.png', handleAppleWallet], ['Google Wallet', '/google-wallet-icon.png', handleGoogleWallet]] as const).map(([label, src, onClick]) => (
+            {(wallets?.apple || wallets?.google) && <div style={{ display: 'flex', justifyContent: 'center', gap: 28, width: '100%', padding: '4px 0' }}>
+              {([['Apple Wallet', '/apple-wallet-icon.png', handleAppleWallet, wallets?.apple], ['Google Wallet', '/google-wallet-icon.png', handleGoogleWallet, wallets?.google]] as const).filter(item => item[3]).map(([label, src, onClick]) => (
                 <button key={label} type="button" onClick={onClick} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7, padding: 0, border: 0, background: 'none', cursor: 'pointer', font: 'inherit', fontSize: 12, fontWeight: 500, color: isLightFooterBg ? 'rgba(17,24,39,.68)' : 'rgba(255,255,255,.8)' }}>
                   <img src={src} alt="" style={{ width: 48, height: 48, borderRadius: 13, objectFit: 'cover' }} />{label}
                 </button>
               ))}
-            </div>
+            </div>}
 
             {/* Pro Realtor: Company Footer Bar */}
             {templateLayout === 'pro-realtor' && cardData.company && (

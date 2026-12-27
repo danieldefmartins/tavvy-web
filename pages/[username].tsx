@@ -6,6 +6,7 @@ import { serverSideTranslations } from 'next-i18next/serverSideTranslations';
 import { resolveTemplateId } from '../config/eCardTemplates';
 import { mapPublicCard } from '../lib/ecard/publicCardMapping';
 import type { CardData, PageProps } from '../lib/ecard/publicCardTypes';
+import { connectedWallets } from '../lib/ecard/wallets';
 import PublicCardView from '../components/ecard/PublicCardView';
 import PublicCardUnavailable from '../components/ecard/PublicCardUnavailable';
 import { lookupPublicCard, PUBLIC_CARD_UNAVAILABLE, setPublicCardErrorStatus } from '../lib/ecard/publicLookup';
@@ -352,6 +353,7 @@ export const getServerSideProps: GetServerSideProps<PageProps> = async (context)
         cardData,
         error: null,
         isPreview: context.query.preview === '1',
+        wallets: connectedWallets(),
         ...(await serverSideTranslations(context.locale ?? 'en', ['common'])),
       },
     };

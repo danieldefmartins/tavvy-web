@@ -173,6 +173,7 @@ export interface CardData {
 }
 
 export interface PageProps {
+  wallets?: { apple: boolean; google: boolean };
   cardData: CardData | null;
   error: string | null;
   isPreview?: boolean;
