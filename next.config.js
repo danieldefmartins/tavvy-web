@@ -67,6 +67,13 @@ const nextConfig = withPWA({
     return [
       // There is no Realtor matching service, so nobody is asked for a phone number.
       { source: '/app/realtors/match/:step*', destination: '/app/realtors', permanent: false },
+      // One sign-in for everybody; one Settings page for everything.
+      { source: '/app/pros/login', destination: '/app/login?returnUrl=/app/pros/dashboard', permanent: false },
+      { source: '/app/pros/forgot-password', destination: '/app/forgot-password', permanent: false },
+      { source: '/app/account', destination: '/app/settings', permanent: false },
+      { source: '/app/account/payments', destination: '/app/settings', permanent: false },
+      { source: '/app/settings/:old(notifications|map-layer|distance-unit)', destination: '/app/settings', permanent: false },
+      { source: '/app/personal-signal-preferences', destination: '/app/settings', permanent: false },
       { source: '/app/quick-finds', destination: '/app', permanent: false },
       // Collections live inside Saved; the old address only showed made-up lists.
       { source: '/app/collections', destination: '/app/saved', permanent: false },

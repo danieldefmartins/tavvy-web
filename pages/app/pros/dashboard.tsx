@@ -25,7 +25,7 @@ export default function ProDashboardScreen() {
     if (failure) { console.error('[pro requests]', failure); setState('failed'); return; } setLeads(data || []); setState('ready');
   }, [provider?.id]);
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => { if (auth.loading) return; if (!auth.user) void router.replace('/app/pros/login'); else if (!loading && !provider && !error) void router.replace('/app/pros/register'); }, [auth.loading, auth.user, loading, provider, error, router]);
+  useEffect(() => { if (auth.loading) return; if (!auth.user) void router.replace('/app/login?returnUrl=/app/pros/dashboard'); else if (!loading && !provider && !error) void router.replace('/app/pros/register'); }, [auth.loading, auth.user, loading, provider, error, router]);
   const show = (lead: any) => { setProblem(''); setOpen(open === lead.id ? '' : lead.id); setAmount(lead.quote_amount_cents ? String(lead.quote_amount_cents / 100) : ''); setDetail(lead.quote_description || ''); };
   const quote = async (event: React.FormEvent, id: string) => {
     event.preventDefault(); const cents = Math.round(Number(amount) * 100); if (busy || !provider || !Number.isSafeInteger(cents) || cents <= 0 || cents > 2147483647 || !detail.trim()) return;

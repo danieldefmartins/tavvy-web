@@ -33,7 +33,7 @@ export default function ProBusinessForm({ mode }: { mode: 'join' | 'edit' }) {
     setProviderId(data.id); setForm({ trade: data.trade_category || '', tradeName: trade?.name || data.trade_category || '', tradeId: trade?.id || '', business_name: data.business_name || '', phone: data.phone || '', email: data.email || '', description: data.description || '', years: data.years_in_business ? String(data.years_in_business) : '', license: data.license_number || '', insured: !!data.is_insured, radius: String(data.service_radius ?? 25), specialties: Array.isArray(data.specialties) ? data.specialties : [], area: null, areaText: data.location || [data.city, data.state].filter(Boolean).join(', ') });
     setState('ready');
   }, [user, mode, router]);
-  useEffect(() => { if (auth.loading) return; if (!user && mode === 'edit') { void router.replace('/app/pros/login'); return; } void load();
+  useEffect(() => { if (auth.loading) return; if (!user && mode === 'edit') { void router.replace('/app/login?returnUrl=/app/pros/dashboard'); return; } void load();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [auth.loading, user?.id]);
   useEffect(() => { if (mode !== 'join') return; try { const kept = JSON.parse(localStorage.getItem(DRAFT) || 'null'); if (kept?.trade) { setForm(value => ({ ...value, ...kept, email: kept.email || value.email, phone: kept.phone || value.phone })); setStep('details'); } } catch { /* Start fresh. */ } restored.current = true; }, [mode]);
