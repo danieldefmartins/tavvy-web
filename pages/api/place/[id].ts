@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { createClient } from '@supabase/supabase-js';
+import { buildPlaceEvidence } from '../../../lib/placeEvidence';
 import { fetchPlaceEvidence } from '../../../lib/placeEvidenceService';
 import { contentViewer } from '../../../lib/contentSafetyServer';
 import { placeTimeZone } from '../../../lib/placeTimeZone';
@@ -28,6 +29,12 @@ const isUuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-
 function fsqCategory(labels: any): string | null {
   const rawCat = Array.isArray(labels) ? labels[0] : labels;
   return rawCat ? String(rawCat).replace(/[\[\]']/g, '').split('>')[0].trim() || null : null;
+}
+
+/** The most exact name: "Dining and Drinking > Restaurant > Sushi Restaurant" is a "Sushi Restaurant". */
+function fsqKind(labels: any): string | undefined {
+  const parts = String((Array.isArray(labels) ? labels[0] : labels) || '').replace(/[\[\]"']/g, '').split(',')[0].split('>').map(part => part.trim()).filter(Boolean);
+  return parts.length > 1 ? parts[parts.length - 1] : undefined;
 }
 
 // "2026-05-29T..." or Date -> "2 days ago" style relative string
@@ -77,16 +84,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (looksFsq && !promoted) {
       const { data: f } = await supabase.from('fsq_places_raw').select('*').eq('fsq_place_id', raw).maybeSingle();
       if (f) {
-        const cat = fsqCategory(f.fsq_category_labels) || 'Place';
+        const cat = fsqCategory(f.fsq_category_labels) || 'Place', kind = fsqKind(f.fsq_category_labels);
         return res.status(200).json({
           place: {
-            id: rawId, name: f.name, category: cat, subcategory: undefined,
+            id: rawId, name: f.name, category: cat, subcategory: kind,
             street: f.address, city: f.locality, region: f.region, country: f.country,
             phone: f.tel, website: f.website, email: f.email,
             cover_image_url: null, photos: null, description: null,
             latitude: f.latitude, longitude: f.longitude,
           },
-          groups: { good: [], vibe: [], headsup: [] }, totalTaps: 0, reviewCount: 0,
+          groups: { good: [], vibe: [], headsup: [] }, totalTaps: 0, reviewCount: 0, evidence: buildPlaceEvidence([], { category: cat, subcategory: kind }),
         });
       }
       if (/^[0-9a-f]{24}$/i.test(raw)) {
@@ -101,7 +108,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
               email: indexed.email, cover_image_url: null, photos: null,
               description: null, latitude: indexed.latitude, longitude: indexed.longitude,
             },
-            groups: { good: [], vibe: [], headsup: [] }, totalTaps: 0, reviewCount: 0,
+            groups: { good: [], vibe: [], headsup: [] }, totalTaps: 0, reviewCount: 0, evidence: buildPlaceEvidence([], { category: indexed.category, subcategory: indexed.subcategory }),
           });
         }
       }

@@ -210,7 +210,7 @@ function PlaceDetailContent({resolvedPlaceId,placeShare}:{resolvedPlaceId?:strin
 
   const config: PlaceConfig = {
     placeId: String(p.id),
-    type: TYPE_LABEL[p.category] || 'Place',
+    type: TYPE_LABEL[p.category] || tidy(subcategoryLabel) || 'Place',
     reviewSubject: { category: p.category, subcategory: p.subcategory },
     name: p.name,
     photo: p.cover_image_url || (p.gallery && p.gallery[0]) || (p.photos && p.photos[0]) || '',

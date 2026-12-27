@@ -352,7 +352,7 @@ export default function PlaceScreen({ config, hrefs, onAddReview, onBack, onSave
         </div>}
         {hasMedia && <button type="button" className="hero-more" onClick={() => selectTab('media')}>{copy('View all photos')} →</button>}
         <div className="hero-text">
-          <span className="type-pill">{kind(config.type)}</span>
+          {!config.meta.startsWith(config.type) && <span className="type-pill">{kind(config.type)}</span>}
           <h1 className="name">{config.name}</h1>
           <p className="meta">{config.meta}{config.openLine && <> · <span className={/^Open/.test(config.openLine) ? 'open' : ''}>{openWords(config.openLine, copy, locale)}</span></>}</p>
         </div>
@@ -428,7 +428,7 @@ export default function PlaceScreen({ config, hrefs, onAddReview, onBack, onSave
           <PlaceReviewGrid mode="full" summary={reviewSummary} selectedTopic={selectedTopic} onSelect={(section, topic) => { setSelectedSummary(section); setSelectedTopic(selectedTopic === topic.label ? null : topic.label); }} />
         </section>}
 
-        {activeTab === 'reviews' && <div className="section overview-reviews">
+        {activeTab === 'reviews' && !(reviewSummary.status === 'empty' && config.reviews.length === 0 && config.reviewsStatus !== 'unavailable') && <div className="section overview-reviews">
           <div className="section-head"><h2 className="section-title">{copy('Recent reviews')}</h2></div>
           {/* Filters: a selected word (from the rows above), the evidence period, comments only, and order. */}
           <div className="review-filters" role="group" aria-label={copy('Filters')}>
@@ -545,7 +545,7 @@ export default function PlaceScreen({ config, hrefs, onAddReview, onBack, onSave
         .back { left: 16px; } .save { right: 16px; font-size: 19px; }
         .hero-text { position: absolute; left: 20px; right: 20px; bottom: 30px; }
         .type-pill { display: inline-block; font-size: 14px; font-weight: 600; color: #fff; background: rgba(255,255,255,0.22); backdrop-filter: blur(4px); padding: 4px 10px; border-radius: 20px; margin-bottom: 9px; }
-        .name { color: #fff; font-size: 30px; font-weight: 800; margin: 0 0 2px; letter-spacing: -0.03em; text-shadow: 0 2px 12px rgba(0,0,0,0.45); }
+        .name { color: #fff; font-size: 30px; line-height: 1.15; font-weight: 800; margin: 0 0 6px; letter-spacing: -0.03em; text-shadow: 0 2px 12px rgba(0,0,0,0.45); }
         .meta { color: rgba(255,255,255,0.92); font-size: 16px; margin: 0; text-shadow: 0 1px 8px rgba(0,0,0,0.45); }
         .open { color: #4ADE80; font-weight: 700; }
         .sheet { position: relative; margin-top: -22px; background: ${t.sheet}; border-radius: 26px 26px 0 0; padding: 22px 20px 8px; box-shadow: 0 -8px 24px rgba(0,0,0,0.12); }
