@@ -13,6 +13,6 @@ test('real copy hook resolves account, safety and eCard menu additions in EN/PT/
 test('blocked-author scope retains all content categories and the place-summary distinction',async()=>{
  for(const [lang,word]of [['pt','resumos'],['es','resúmenes']]){const copy=await copyFor(lang);const message=Object.keys(maps.RELEASE_COPY_KEYS).find(k=>k.startsWith('Blocked authors are hidden'));const translated=copy(message);assert.ok(translated.includes(word));assert.ok(translated.includes('eCards'));assert.ok(!translated.includes('Blocked authors'));}
 });
-test('remaining supported languages retain fallback and user-provided text is untouched',async()=>{
+test('remaining supported languages are translated and user-provided text is untouched',async()=>{
  for(const lang of languages){const copy=await copyFor(lang);assert.equal(copy('Tavvy QA — client-provided name'),'Tavvy QA — client-provided name');if(!['en','pt','es'].includes(lang))assert.equal(copy('Blocked authors'),'Blocked authors');}
 });

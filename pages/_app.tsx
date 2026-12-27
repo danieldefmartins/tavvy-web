@@ -121,6 +121,8 @@ function App({ Component, pageProps }: AppProps) {
   useAppNavigationHistory();
   const pageRoute = useRouter().pathname;
   const placePreview = pageProps.placeShare || (pageRoute === '/app/demo/restaurant' ? DEMO_PLACE_SHARE : null);
+  // These pages do not use the theme, so nothing else would reveal them for dark-mode visitors.
+  useEffect(() => { if (STATIC_PUBLIC_ROUTES.has(pageRoute)) document.documentElement.removeAttribute('data-theme-wait'); }, [pageRoute]);
   // PWA freshness: when a NEW service worker takes over (i.e. a new deploy),
   // reload once so users get the fresh version instead of the old cached page.
   // Guarded on an existing controller so first-install does NOT trigger a reload.

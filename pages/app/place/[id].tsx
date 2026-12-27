@@ -1,3 +1,4 @@
+import PlaceLoading from '../../../components/PlaceLoading';
 import {serverSideTranslations} from 'next-i18next/serverSideTranslations';
 import { placeHasMenu } from '../../../lib/dishListMenu';
 import {useReleaseCopy} from '../../../hooks/useReleaseCopy';
@@ -41,10 +42,10 @@ function normUrl(u?: string) {
 }
 
 export default function PlaceDetail({ placeShare }: { placeShare: PlaceShareMetadata | null }) {
-  return <PlaceDetailContent resolvedPlaceId={placeShare?.id} />;
+  return <PlaceDetailContent resolvedPlaceId={placeShare?.id} placeShare={placeShare} />;
 }
 
-function PlaceDetailContent({resolvedPlaceId}:{resolvedPlaceId?:string}) {
+function PlaceDetailContent({resolvedPlaceId,placeShare}:{resolvedPlaceId?:string;placeShare:PlaceShareMetadata|null}) {
   const router = useRouter();
   const copy = useReleaseCopy();
   const { id } = router.query;
@@ -163,7 +164,7 @@ function PlaceDetailContent({resolvedPlaceId}:{resolvedPlaceId?:string}) {
     setReviewOpen(true);
   };
 
-  if (state === 'loading') return <Centered>Loading…</Centered>;
+  if (state === 'loading') return <PlaceLoading place={placeShare} />;
   if (state === 'error' || !data?.place) return <Centered><div role="alert" style={{padding:24,textAlign:'center'}}><p>{copy(loadError || 'Place not found.')}</p><button onClick={()=>load()} style={{padding:'12px 20px',borderRadius:12}}>{copy('Try again')}</button></div></Centered>;
 
   const p = data.place;

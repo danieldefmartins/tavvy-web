@@ -91,10 +91,9 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
     };
   }, [isDark]);
 
-  // Don't render until we've loaded the saved preference (prevents flash)
-  if (!isLoaded) {
-    return null;
-  }
+  // Pages are sent with their content already in them, drawn in the light theme. For people who
+  // use dark, _document hides the page until this runs, so the light version never flashes.
+  useEffect(() => { if (isLoaded) document.documentElement.removeAttribute('data-theme-wait'); }, [isLoaded, isDark]);
 
   return (
     <ThemeContext.Provider value={{ theme, themeMode, isDark, setThemeMode }}>
