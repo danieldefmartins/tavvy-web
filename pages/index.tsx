@@ -218,7 +218,7 @@ export default function Home() {
               <div className="pros-features">
                 <div className="pros-feature">
                   <span className="pros-check">✓</span>
-                  <span>Verified digital eCard — share with one tap</span>
+                  <span>Your own digital eCard, shared with one tap</span>
                 </div>
                 <div className="pros-feature">
                   <span className="pros-check">✓</span>
@@ -230,11 +230,11 @@ export default function Home() {
                 </div>
                 <div className="pros-feature">
                   <span className="pros-check">✓</span>
-                  <span>Tavvy Shield protection</span>
+                  <span>Your work, photos and reviews on one page</span>
                 </div>
               </div>
-              <Link href="/app/pros" className="btn-primary" style={{ marginTop: 24, display: 'inline-block' }}>
-                Join Tavvy Pros — it's free
+              <Link href="/app/pros/register" className="btn-primary" style={{ marginTop: 24, display: 'inline-block' }}>
+                Add your business for free
               </Link>
             </div>
           </div>
@@ -247,7 +247,7 @@ export default function Home() {
             #StarsAreDead
           </div>
           <h2 className="cta-title">The future of reviews<br /><span className="hero-gradient">starts now.</span></h2>
-          <p className="cta-subtitle">Join thousands of people who are done guessing and ready to start experiencing.</p>
+          <p className="cta-subtitle">Stop guessing. Know what a place is really like before you go.</p>
           <div className="hero-actions">
             <Link href="/app" className="btn-primary btn-large">
               Explore Tavvy

@@ -1,0 +1,7 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),ts=require('typescript');
+const m={};new Function('exports',ts.transpileModule(fs.readFileSync(path.join(__dirname,'../../lib/menuPaste.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(m);
+const flat=text=>m.parseMenu(text).map(s=>[s.name,s.dishes.map(d=>[d.name,d.description,d.price,d.priceLabel])]);
+test('sections, dotted prices and descriptions below',()=>assert.deepEqual(flat('STARTERS\nBurrata ........ $16\nHeirloom tomato, basil oil\nCalamari 14.50\n\nPasta\nCarbonara - guanciale, egg, pecorino  $22\nCacio e pepe 19'),[['Starters',[['Burrata','Heirloom tomato, basil oil',16,null],['Calamari','',14.5,null]]],['Pasta',[['Carbonara','guanciale, egg, pecorino',22,null],['Cacio e pepe','',19,null]]]]));
+test('two sizes, comma decimals and other currencies',()=>assert.deepEqual(flat('Drinks:\nHouse red $8 / $30\nCafé 2,50 €\nCaipirinha R$ 25,00'),[['Drinks',[['House red','',8,'$8 / $30'],['Café','',2.5,null],['Caipirinha','',25,null]]]]));
+test('price on its own line',()=>assert.deepEqual(flat('BURGERS\nClassic burger\n$12\nVeggie burger\n$11'),[['Burgers',[['Classic burger','',12,null],['Veggie burger','',11,null]]]]));
+test('no section still works and plain text finds nothing',()=>{assert.deepEqual(flat('Pancakes 9\nWaffles 10'),[['Menu',[['Pancakes','',9,null],['Waffles','',10,null]]]]);assert.deepEqual(flat('Hello there, this is not a menu.'),[]);});

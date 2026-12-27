@@ -256,13 +256,14 @@ export const routeAccessConfig: Record<string, AccessLevel> = {
   '/app/apps': 'public',
   
   // Pro-only routes (requires active Stripe subscription)
-  '/app/pros/dashboard': 'pro',
-  '/app/pros/profile': 'pro',
   '/app/pros/messages': 'pro',
   '/app/pros/leads': 'pro',
   '/app/pros/settings': 'pro',
   '/app/pros/billing': 'pro',
-  '/app/pros/register': 'authenticated', // Anyone authenticated can start registration
+  // A pro who has not subscribed yet must still reach these: the plan is bought on the dashboard, and quoting stays locked there.
+  '/app/pros/dashboard': 'authenticated',
+  '/app/pros/profile': 'authenticated',
+  '/app/pros/register': 'public', // The form asks for sign-in at the end
   
   // Super Admin routes (manual assignment only)
   '/app/admin': 'super_admin',

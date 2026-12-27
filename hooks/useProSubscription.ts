@@ -38,6 +38,8 @@ export function useProSubscription() {
   const [provider, setProvider] = useState<ProProvider | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // "No pro account" is only true once we have looked for this person, not while sign-in is still settling.
+  const [checkedUser, setCheckedUser] = useState<string | null>(null);
 
   // Fetch provider and subscription data
   useEffect(() => {
@@ -80,6 +82,7 @@ export function useProSubscription() {
         console.error('Error fetching pro subscription:', err);
         setError(err.message);
       } finally {
+        setCheckedUser(user.id);
         setLoading(false);
       }
     }
@@ -153,7 +156,7 @@ export function useProSubscription() {
   return {
     subscription,
     provider,
-    loading,
+    loading: loading || (!!user && checkedUser !== user.id),
     error,
     isActivePro,
     isTrialing,

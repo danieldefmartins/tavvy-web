@@ -9,6 +9,7 @@ import AppLayout from '../../components/AppLayout';
 import StepForm from '../../components/StepForm';
 import { useAuth } from '../../contexts/AuthContext';
 import { ContentSubtype, ContentType, useDrafts } from '../../hooks/useDrafts';
+import { useCatalogCopy } from '../../hooks/useCatalogCopy';
 import { useReleaseCopy } from '../../hooks/useReleaseCopy';
 import { EDITABLE_PLACE_FIELDS, findPlacesAtAddress, PlaceAtAddress, submitEditSuggestion } from '../../lib/addPlaceFlow';
 import { BUSINESS_CATEGORIES } from '../../lib/businessCategories';
@@ -35,7 +36,7 @@ const DRAFT = '@tavvy_add_form';
 const kindOf = (id: string) => [...KINDS, ...QUICK].find(kind => kind.id === id);
 
 export default function AddPlacePage() {
-  const copy = useReleaseCopy(), router = useRouter(), { user } = useAuth();
+  const copy = useReleaseCopy(), word = useCatalogCopy(), router = useRouter(), { user } = useAuth();
   const universeId = typeof router.query.universeId === 'string' ? router.query.universeId : undefined, universeName = typeof router.query.universeName === 'string' ? router.query.universeName : '';
   const placeType = typeof router.query.placeType === 'string' ? router.query.placeType : undefined;
   const drafts = useDrafts({ ...(universeId ? { universe_id: universeId } : {}), ...(placeType ? { universe_place_type: placeType } : {}) });
@@ -75,11 +76,11 @@ export default function AddPlacePage() {
 
   const categories = useMemo(() => {
     const words = categoryText.trim().toLowerCase();
-    if (words) { const hit = BUSINESS_CATEGORIES.filter(item => `${item} ${copy(item)}`.toLowerCase().includes(words)); return [...hit.filter(item => item.toLowerCase().startsWith(words)), ...hit.filter(item => !item.toLowerCase().startsWith(words))].slice(0, 9); }
+    if (words) { const hit = BUSINESS_CATEGORIES.filter(item => `${item} ${word(item)}`.toLowerCase().includes(words)); return [...hit.filter(item => item.toLowerCase().startsWith(words)), ...hit.filter(item => !item.toLowerCase().startsWith(words))].slice(0, 9); }
     // "Joe's Pizza" already says what it is, so offer that first.
     const name = ` ${form.name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `, guessed = BUSINESS_CATEGORIES.filter(item => item !== 'Other' && name.includes(` ${item.toLowerCase()} `));
     return [...new Set([...guessed, ...(POPULAR[form.kind] || POPULAR.place)])].slice(0, 8);
-  }, [categoryText, form.name, form.kind, copy]);
+  }, [categoryText, form.name, form.kind, word]);
 
   const go = (next: Step) => { setProblem(''); setStep(next); };
   const pickKind = (next: Kind) => { update({ kind: next.id, category: next.id === form.kind ? form.category : '' }); setHere([]); go('where'); };
@@ -177,7 +178,7 @@ export default function AddPlacePage() {
       {step === 'name' && kind && <section><p className="kicker">{form.address?.label}</p><h1 ref={heading} tabIndex={-1}>{quick ? copy(kind.label) : copy('What is it called?')}</h1><form onSubmit={event => void submit(event)}>
         <input className="field" maxLength={160} required={!quick} value={form.name} aria-label={copy(quick ? 'Name (optional)' : 'What is it called?')} placeholder={copy(quick ? 'Name (optional)' : 'Name')} onChange={event => update({ name: event.target.value })} />
         {kind.type === 'event' && <><label style={{ marginTop: 18 }}>{copy('When does it start?')}<input className="field" type="datetime-local" required value={form.start} onChange={event => update({ start: event.target.value })} /></label><label>{copy('When does it end? (optional)')}<input className="field" type="datetime-local" value={form.end} onChange={event => update({ end: event.target.value })} /></label></>}
-        {needsCategory && <><h2 id="category">{copy('What kind of place is it?')}</h2>{form.category ? <button type="button" className="chip on" onClick={() => update({ category: '' })}>{copy(form.category)}<IoClose size={18} aria-label={copy('Remove')} /></button> : <><input className="field" autoComplete="off" aria-labelledby="category" placeholder={copy('Pizza, dentist, playground…')} value={categoryText} onChange={event => setCategoryText(event.target.value)} /><div className="chips" style={{ marginTop: 12 }}>{categories.map(item => <button key={item} type="button" className="chip" onClick={() => { update({ category: item }); setCategoryText(''); }}>{copy(item)}</button>)}{!categories.length && <button type="button" className="chip" onClick={() => { update({ category: 'Other' }); setCategoryText(''); }}>{copy('Something else')}</button>}</div></>}</>}
+        {needsCategory && <><h2 id="category">{copy('What kind of place is it?')}</h2>{form.category ? <button type="button" className="chip on" onClick={() => update({ category: '' })}>{word(form.category)}<IoClose size={18} aria-label={copy('Remove')} /></button> : <><input className="field" autoComplete="off" aria-labelledby="category" placeholder={copy('Pizza, dentist, playground…')} value={categoryText} onChange={event => setCategoryText(event.target.value)} /><div className="chips" style={{ marginTop: 12 }}>{categories.map(item => <button key={item} type="button" className="chip" onClick={() => { update({ category: item }); setCategoryText(''); }}>{word(item)}</button>)}{!categories.length && <button type="button" className="chip" onClick={() => { update({ category: 'Other' }); setCategoryText(''); }}>{copy('Something else')}</button>}</div></>}</>}
         {user && <><h2>{copy('Photos')}</h2><div className="photos">{form.photos.map(url => <div key={url} className="shot"><img src={url} alt="" /><button type="button" aria-label={copy('Remove photo')} onClick={() => update({ photos: form.photos.filter(item => item !== url) })}><IoClose size={22} /></button></div>)}{form.photos.length < 10 && <label className="addshot" aria-busy={uploading}>{uploading ? '…' : <IoAdd size={28} aria-hidden />}<input type="file" accept="image/jpeg,image/png,image/webp" multiple aria-label={copy('Add photos')} disabled={uploading} onChange={event => void addPhotos(event)} /></label>}</div></>}
         <details><summary>{copy('More details (optional)')}</summary><label>{copy('Description')}<textarea className="field" rows={3} maxLength={2000} value={form.description} onChange={event => update({ description: event.target.value })} /></label>{kind.type === 'business' && <>{field('phone', 'Phone', 'tel')}{field('website', 'Website')}{field('email', 'Email', 'email')}{field('instagram', 'Instagram')}{field('facebook', 'Facebook')}</>}</details>
         {!!problem && <p role="alert" className="note">{copy(problem)}</p>}

@@ -1,573 +1,83 @@
-/**
- * Edit Profile Page
- * Allows users to edit their profile information
- */
-import React, { useState, useEffect, useRef } from 'react';
+/** Edit profile: a photo, a name, a few words. Everything else is optional and typed the way people know it. */
+import React, { useCallback, useEffect, useState } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
-import { useThemeContext } from '../../../contexts/ThemeContext';
-import { useAuth } from '../../../contexts/AuthContext';
-import AppLayout from '../../../components/AppLayout';
-import { supabase } from '../../../lib/supabaseClient';
-import { FiArrowLeft, FiCamera, FiCheck, FiUser, FiMapPin, FiFileText, FiLink } from 'react-icons/fi';
-import { FaInstagram, FaTiktok, FaYoutube, FaXTwitter } from 'react-icons/fa6';
-import { useTranslation } from 'next-i18next';
 import { serverSideTranslations } from 'next-i18next/serverSideTranslations';
+import { IoCameraOutline, IoChevronBack, IoLocationOutline, IoPersonOutline } from 'react-icons/io5';
+import AppLayout from '../../../components/AppLayout';
+import StepForm from '../../../components/StepForm';
+import { useAuth } from '../../../contexts/AuthContext';
+import { useReleaseCopy } from '../../../hooks/useReleaseCopy';
+import { searchAddress } from '../../../lib/geoSearch';
+import { PROFILE_SOCIALS, socialHandle, socialUrl } from '../../../lib/profileSocials';
+import { supabase } from '../../../lib/supabaseClient';
+
+type Area = { city: string; state: string; country: string; zip_code: string };
+const NO_AREA: Area = { city: '', state: '', country: '', zip_code: '' };
+const areaLabel = (area: Area) => [area.city, area.state, area.country].filter(Boolean).join(', ');
 
 export default function EditProfileScreen() {
-  const router = useRouter();
-  const locale = router.locale || 'en';
-  const { theme } = useThemeContext();
-  const { user } = useAuth();
-  const { t } = useTranslation('common');
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [success, setSuccess] = useState(false);
-  const [error, setError] = useState('');
-
-  // Form fields
-  const [displayName, setDisplayName] = useState('');
-  const [username, setUsername] = useState('');
-  const [bio, setBio] = useState('');
-  const [avatarUrl, setAvatarUrl] = useState('');
-  const [city, setCity] = useState('');
-  const [state, setState] = useState('');
-  const [country, setCountry] = useState('');
-  const [zipCode, setZipCode] = useState('');
-  const [instagramUrl, setInstagramUrl] = useState('');
-  const [tiktokUrl, setTiktokUrl] = useState('');
-  const [youtubeUrl, setYoutubeUrl] = useState('');
-  const [twitterUrl, setTwitterUrl] = useState('');
-
-  useEffect(() => {
-    if (!user) {
-      router.push('/app/login', undefined, { locale });
-      return;
-    }
-    fetchProfile();
+  const copy = useReleaseCopy(), router = useRouter(), auth = useAuth(), user = auth.user;
+  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading'), [busy, setBusy] = useState(false), [uploading, setUploading] = useState(false), [problem, setProblem] = useState(''), [saved, setSaved] = useState(false);
+  const [form, setForm] = useState({ display_name: '', username: '', bio: '', avatar_url: '' }), [socials, setSocials] = useState<Record<string, string>>({});
+  const [area, setArea] = useState<Area>(NO_AREA), [areaText, setAreaText] = useState(''), [areas, setAreas] = useState<Area[]>([]);
+  const update = (change: Partial<typeof form>) => { setSaved(false); setForm(value => ({ ...value, ...change })); };
+  const load = useCallback(async () => {
+    if (!user) return; setState('loading');
+    const { data, error } = await supabase.from('profiles').select('display_name, username, bio, avatar_url, city, state, country, zip_code, instagram_url, tiktok_url, youtube_url, twitter_url').eq('user_id', user.id).maybeSingle();
+    // Never show empty boxes after a failed load: saving them would erase the real profile.
+    if (error) { console.error('[profile]', error); setState('failed'); return; }
+    const known = (user.user_metadata || {}) as Record<string, string>;
+    setForm({ display_name: data?.display_name || known.full_name || known.display_name || '', username: data?.username || '', bio: data?.bio || '', avatar_url: data?.avatar_url || known.avatar_url || '' });
+    const place = { city: data?.city || '', state: data?.state || '', country: data?.country || '', zip_code: data?.zip_code || '' }; setArea(place); setAreaText(areaLabel(place));
+    setSocials(Object.fromEntries(PROFILE_SOCIALS.map(item => [item.key, socialHandle(item, (data as any)?.[item.key])]))); setState('ready');
   }, [user]);
-
-  const fetchProfile = async () => {
-    try {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('user_id', user?.id)
-        .single();
-
-      if (!error && data) {
-        setDisplayName(data.display_name || '');
-        setUsername(data.username || '');
-        setBio(data.bio || '');
-        setAvatarUrl(data.avatar_url || '');
-        setCity(data.city || '');
-        setState(data.state || '');
-        setCountry(data.country || '');
-        setZipCode(data.zip_code || '');
-        setInstagramUrl(data.instagram_url || '');
-        setTiktokUrl(data.tiktok_url || '');
-        setYoutubeUrl(data.youtube_url || '');
-        setTwitterUrl(data.twitter_url || '');
-      } else {
-        // Use auth metadata as fallback
-        setDisplayName(user?.user_metadata?.full_name || '');
-        setAvatarUrl(user?.user_metadata?.avatar_url || '');
-      }
-    } catch (err) {
-      console.error('Error fetching profile:', err);
-    } finally {
-      setLoading(false);
-    }
+  useEffect(() => { if (auth.loading) return; if (!user) { void router.replace('/app/login?returnUrl=/app/profile/edit'); return; } void load();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auth.loading, user?.id]);
+  useEffect(() => {
+    if (areaText.trim().length < 3 || areaText === areaLabel(area)) { setAreas([]); return; }
+    const stop = new AbortController(), timer = setTimeout(() => { searchAddress(areaText, stop.signal).then(list => { const found = new Map<string, Area>(); for (const item of list) { const next = { city: item.city, state: item.state, country: item.country, zip_code: item.zip }; if (next.city && !found.has(areaLabel(next))) found.set(areaLabel(next), next); } setAreas([...found.values()].slice(0, 4)); }).catch(() => {}); }, 350);
+    return () => { clearTimeout(timer); stop.abort(); };
+  }, [areaText, area]);
+  const photo = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]; event.target.value = ''; if (!file || !user || uploading) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) { setProblem('Use a JPG, PNG or WebP photo under 10 MB.'); return; }
+    setUploading(true); setProblem('');
+    try { const path = `${user.id}/avatar-${Date.now()}.${file.type.split('/')[1]}`, { error } = await supabase.storage.from('avatars').upload(path, file, { contentType: file.type }); if (error) throw error; update({ avatar_url: supabase.storage.from('avatars').getPublicUrl(path).data.publicUrl }); }
+    catch (failure) { console.error('[profile photo]', failure); setProblem('That photo did not upload. Please try again.'); }
+    finally { setUploading(false); }
   };
-
-  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !user) return;
-
-    try {
-      const fileExt = file.name.split('.').pop();
-      const fileName = `avatar-${Date.now()}.${fileExt}`;
-      // RLS policy requires: storage.foldername(name)[1] = auth.uid()
-      // So path must be: {user_id}/{filename}
-      const filePath = `${user.id}/${fileName}`;
-
-      const { error: uploadError } = await supabase.storage
-        .from('avatars')
-        .upload(filePath, file, { upsert: true });
-
-      if (uploadError) throw uploadError;
-
-      const { data: { publicUrl } } = supabase.storage
-        .from('avatars')
-        .getPublicUrl(filePath);
-
-      setAvatarUrl(publicUrl);
-    } catch (err: any) {
-      console.error('Upload error:', err);
-      setError('Failed to upload image. Please try again.');
-    }
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault(); if (!user || busy) return;
+    const links: Record<string, string | null> = {};
+    for (const item of PROFILE_SOCIALS) { const url = socialUrl(item, socials[item.key] || ''); if (url === undefined) { setProblem(`${item.label}: ${copy('Name or username')}`); return; } links[item.key] = url; }
+    setBusy(true); setProblem('');
+    const place = areaText.trim() ? area : NO_AREA;
+    const { error } = await supabase.from('profiles').upsert({ user_id: user.id, display_name: form.display_name.trim(), username: form.username.trim() || null, bio: form.bio.trim(), avatar_url: form.avatar_url || null, ...place, ...links, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+    setBusy(false);
+    if (error) { console.error('[profile save]', error); setProblem(error.code === '23505' ? 'That username is taken. Try another one.' : 'Your profile was not saved. Please try again.'); return; }
+    setAreaText(areaLabel(place)); setSaved(true);
   };
+  const leaveArea = () => setTimeout(() => { setAreas([]); setAreaText(text => text.trim() ? areaLabel(area) : ''); }, 200);
 
-  const handleSave = async () => {
-    if (!user) return;
-    setSaving(true);
-    setError('');
-    setSuccess(false);
-
-    try {
-      const { error: updateError } = await supabase
-        .from('profiles')
-        .upsert({
-          user_id: user.id,
-          display_name: displayName.trim(),
-          username: username.trim(),
-          bio: bio.trim(),
-          avatar_url: avatarUrl,
-          city: city.trim(),
-          state: state.trim(),
-          country: country.trim(),
-          zip_code: zipCode.trim(),
-          instagram_url: instagramUrl.trim() || null,
-          tiktok_url: tiktokUrl.trim() || null,
-          youtube_url: youtubeUrl.trim() || null,
-          twitter_url: twitterUrl.trim() || null,
-          updated_at: new Date().toISOString(),
-        }, { onConflict: 'user_id' });
-
-      if (updateError) throw updateError;
-
-      setSuccess(true);
-      setTimeout(() => setSuccess(false), 3000);
-    } catch (err: any) {
-      console.error('Save error:', err);
-      setError(err.message || 'Failed to save profile.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  if (loading) {
-    return (
-      <AppLayout>
-        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
-          <div className="spinner" />
-        </div>
-      </AppLayout>
-    );
-  }
-
-  return (
-    <AppLayout>
-      <Head>
-        <title>Edit Profile | TavvY</title>
-      </Head>
-
-      <style jsx>{`
-        .edit-profile-container {
-          max-width: 600px;
-          margin: 0 auto;
-          padding: 0 16px 40px;
-          min-height: 100vh;
-          background: ${theme.background};
-        }
-        .header {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          padding: 16px 0;
-          border-bottom: 1px solid ${theme.border};
-          margin-bottom: 24px;
-        }
-        .back-btn {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          background: none;
-          border: none;
-          color: ${theme.text};
-          font-size: 16px;
-          cursor: pointer;
-          padding: 8px 0;
-        }
-        .header-title {
-          font-size: 18px;
-          font-weight: 600;
-          color: ${theme.text};
-        }
-        .save-btn {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          background: #0D9488;
-          color: white;
-          border: none;
-          padding: 8px 20px;
-          border-radius: 8px;
-          font-size: 15px;
-          font-weight: 600;
-          cursor: pointer;
-          transition: opacity 0.2s;
-        }
-        .save-btn:disabled {
-          opacity: 0.5;
-          cursor: not-allowed;
-        }
-        .save-btn:hover:not(:disabled) {
-          opacity: 0.9;
-        }
-
-        .avatar-section {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          margin-bottom: 32px;
-        }
-        .avatar-wrapper {
-          position: relative;
-          width: 100px;
-          height: 100px;
-          border-radius: 50%;
-          overflow: hidden;
-          cursor: pointer;
-          border: 3px solid ${theme.border};
-        }
-        .avatar-img {
-          width: 100%;
-          height: 100%;
-          object-fit: cover;
-        }
-        .avatar-placeholder {
-          width: 100%;
-          height: 100%;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          background: ${theme.surface};
-          color: ${theme.textSecondary};
-        }
-        .avatar-overlay {
-          position: absolute;
-          bottom: 0;
-          left: 0;
-          right: 0;
-          height: 36px;
-          background: rgba(0,0,0,0.6);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-        }
-        .change-photo-text {
-          font-size: 13px;
-          color: #0D9488;
-          margin-top: 12px;
-          cursor: pointer;
-          font-weight: 500;
-        }
-
-        .form-section {
-          margin-bottom: 28px;
-        }
-        .section-title {
-          font-size: 13px;
-          font-weight: 600;
-          color: ${theme.textSecondary};
-          text-transform: uppercase;
-          letter-spacing: 0.5px;
-          margin-bottom: 16px;
-          display: flex;
-          align-items: center;
-          gap: 8px;
-        }
-        .field-group {
-          margin-bottom: 16px;
-        }
-        .field-label {
-          font-size: 14px;
-          font-weight: 500;
-          color: ${theme.textSecondary};
-          margin-bottom: 6px;
-        }
-        .field-input {
-          width: 100%;
-          padding: 12px 14px;
-          border: 1px solid ${theme.border};
-          border-radius: 10px;
-          font-size: 16px;
-          color: ${theme.text};
-          background: ${theme.surface};
-          outline: none;
-          transition: border-color 0.2s;
-          box-sizing: border-box;
-        }
-        .field-input:focus {
-          border-color: #0D9488;
-        }
-        .field-textarea {
-          width: 100%;
-          padding: 12px 14px;
-          border: 1px solid ${theme.border};
-          border-radius: 10px;
-          font-size: 16px;
-          color: ${theme.text};
-          background: ${theme.surface};
-          outline: none;
-          transition: border-color 0.2s;
-          min-height: 100px;
-          resize: vertical;
-          font-family: inherit;
-          box-sizing: border-box;
-        }
-        .field-textarea:focus {
-          border-color: #0D9488;
-        }
-        .field-hint {
-          font-size: 12px;
-          color: ${theme.textSecondary};
-          margin-top: 4px;
-        }
-        .row {
-          display: flex;
-          gap: 12px;
-        }
-        .row .field-group {
-          flex: 1;
-        }
-
-        .alert {
-          padding: 12px 16px;
-          border-radius: 10px;
-          margin-bottom: 20px;
-          font-size: 14px;
-          font-weight: 500;
-        }
-        .alert-success {
-          background: #D1FAE5;
-          color: #065F46;
-          border: 1px solid #A7F3D0;
-        }
-        .alert-error {
-          background: #FEE2E2;
-          color: #991B1B;
-          border: 1px solid #FECACA;
-        }
-
-        .spinner {
-          width: 32px;
-          height: 32px;
-          border: 3px solid ${theme.border};
-          border-top-color: #0D9488;
-          border-radius: 50%;
-          animation: spin 0.8s linear infinite;
-        }
-        @keyframes spin {
-          to { transform: rotate(360deg); }
-        }
-      `}</style>
-
-      <div className="edit-profile-container">
-        <div className="header">
-          <button className="back-btn" onClick={() => router.back()}>
-            <FiArrowLeft size={20} />
-            Back
-          </button>
-          <span className="header-title">Edit Profile</span>
-          <button className="save-btn" onClick={handleSave} disabled={saving}>
-            {saving ? 'Saving...' : <><FiCheck size={16} /> Save</>}
-          </button>
-        </div>
-
-        {success && (
-          <div className="alert alert-success">
-            Profile updated successfully!
-          </div>
-        )}
-        {error && (
-          <div className="alert alert-error">
-            {error}
-          </div>
-        )}
-
-        {/* Avatar */}
-        <div className="avatar-section">
-          <div className="avatar-wrapper" onClick={() => fileInputRef.current?.click()}>
-            {avatarUrl ? (
-              <img src={avatarUrl} alt="Avatar" className="avatar-img" />
-            ) : (
-              <div className="avatar-placeholder">
-                <FiUser size={40} />
-              </div>
-            )}
-            <div className="avatar-overlay">
-              <FiCamera size={18} color="white" />
-            </div>
-          </div>
-          <span className="change-photo-text" onClick={() => fileInputRef.current?.click()}>
-            Change Photo
-          </span>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            onChange={handleAvatarUpload}
-            style={{ display: 'none' }}
-          />
-        </div>
-
-        {/* Personal Info */}
-        <div className="form-section">
-          <div className="section-title">
-            <FiUser size={14} /> Personal Information
-          </div>
-
-          <div className="field-group">
-            <div className="field-label">Display Name</div>
-            <input
-              className="field-input"
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              placeholder="Your full name"
-            />
-          </div>
-
-          <div className="field-group">
-            <div className="field-label">Username</div>
-            <input
-              className="field-input"
-              value={username}
-              onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
-              placeholder="your_username"
-            />
-            <div className="field-hint">Letters, numbers, and underscores only</div>
-          </div>
-
-          <div className="field-group">
-            <div className="field-label">Bio</div>
-            <textarea
-              className="field-textarea"
-              value={bio}
-              onChange={(e) => setBio(e.target.value)}
-              placeholder="Tell us about yourself..."
-              maxLength={300}
-            />
-            <div className="field-hint">{bio.length}/300 characters</div>
-          </div>
-        </div>
-
-        {/* Location */}
-        <div className="form-section">
-          <div className="section-title">
-            <FiMapPin size={14} /> Location
-          </div>
-
-          <div className="row">
-            <div className="field-group">
-              <div className="field-label">City</div>
-              <input
-                className="field-input"
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-                placeholder="City"
-              />
-            </div>
-            <div className="field-group">
-              <div className="field-label">State</div>
-              <input
-                className="field-input"
-                value={state}
-                onChange={(e) => setState(e.target.value)}
-                placeholder="State"
-              />
-            </div>
-          </div>
-
-          <div className="row">
-            <div className="field-group">
-              <div className="field-label">Country</div>
-              <input
-                className="field-input"
-                value={country}
-                onChange={(e) => setCountry(e.target.value)}
-                placeholder="Country"
-              />
-            </div>
-            <div className="field-group">
-              <div className="field-label">Zip Code</div>
-              <input
-                className="field-input"
-                value={zipCode}
-                onChange={(e) => setZipCode(e.target.value)}
-                placeholder="Zip code"
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Social Media */}
-        <div className="form-section">
-          <div className="section-title">
-            <FiLink size={14} /> Social Media
-          </div>
-          <p style={{ fontSize: '13px', color: theme.textSecondary, margin: '0 0 16px' }}>
-            Add your social media so other users can follow you
-          </p>
-
-          <div className="field-group">
-            <div className="field-label" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <FaInstagram size={16} color="#E4405F" /> Instagram
-            </div>
-            <input
-              className="field-input"
-              value={instagramUrl}
-              onChange={(e) => setInstagramUrl(e.target.value)}
-              placeholder="https://instagram.com/yourusername"
-            />
-          </div>
-
-          <div className="field-group">
-            <div className="field-label" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <FaTiktok size={16} /> TikTok
-            </div>
-            <input
-              className="field-input"
-              value={tiktokUrl}
-              onChange={(e) => setTiktokUrl(e.target.value)}
-              placeholder="https://tiktok.com/@yourusername"
-            />
-          </div>
-
-          <div className="field-group">
-            <div className="field-label" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <FaYoutube size={16} color="#FF0000" /> YouTube
-            </div>
-            <input
-              className="field-input"
-              value={youtubeUrl}
-              onChange={(e) => setYoutubeUrl(e.target.value)}
-              placeholder="https://youtube.com/@yourchannel"
-            />
-          </div>
-
-          <div className="field-group">
-            <div className="field-label" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <FaXTwitter size={16} /> X (Twitter)
-            </div>
-            <input
-              className="field-input"
-              value={twitterUrl}
-              onChange={(e) => setTwitterUrl(e.target.value)}
-              placeholder="https://x.com/yourusername"
-            />
-          </div>
-        </div>
-      </div>
-    </AppLayout>
-  );
+  return <AppLayout hideTabBar><Head><title>{copy('Edit profile')} | Tavvy</title></Head><StepForm step={0} of={0} onBack={() => {}} onClose={() => {}}>
+    <header><button type="button" className="round" aria-label={copy('Back')} onClick={() => void router.push('/app/profile')}><IoChevronBack size={22} /></button></header>
+    <section><h1>{copy('Edit profile')}</h1>
+      {state === 'loading' && <p className="hint" role="status">{copy('Loading…')}</p>}
+      {state === 'failed' && <div className="note" role="alert">{copy('Your profile could not load.')} <button type="button" className="text" onClick={() => void load()}>{copy('Try again')}</button></div>}
+      {state === 'ready' && <form onSubmit={event => void save(event)}>
+        <label className="face" aria-busy={uploading}><span>{form.avatar_url ? <img src={form.avatar_url} alt="" /> : <IoPersonOutline size={40} aria-hidden />}</span><b><IoCameraOutline size={19} aria-hidden /> {copy(uploading ? 'Uploading…' : 'Change photo')}</b><input type="file" accept="image/jpeg,image/png,image/webp" onChange={event => void photo(event)} /></label>
+        <label>{copy('Your name')}<input className="field" autoComplete="name" required maxLength={80} value={form.display_name} onChange={event => update({ display_name: event.target.value })} /></label>
+        <label>{copy('Username')}<input className="field" autoCapitalize="none" autoComplete="username" maxLength={30} value={form.username} onChange={event => update({ username: event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '') })} /></label>
+        <label>{copy('About you')}<textarea className="field" rows={3} maxLength={300} value={form.bio} onChange={event => update({ bio: event.target.value })} /></label>
+        <label>{copy('Where you live')}<input className="field" autoComplete="off" placeholder={copy('City or ZIP code')} value={areaText} onBlur={leaveArea} onChange={event => { setSaved(false); setAreaText(event.target.value); }} /></label>
+        {!!areas.length && <div className="list tight" style={{ marginTop: -7 }}>{areas.map(item => <button key={areaLabel(item)} type="button" className="row" onMouseDown={event => event.preventDefault()} onClick={() => { setArea(item); setAreaText(areaLabel(item)); setAreas([]); }}><span><IoLocationOutline size={19} aria-hidden />{areaLabel(item)}</span></button>)}</div>}
+        <details open={Object.values(socials).some(Boolean)}><summary>{copy('Your social accounts')}</summary>{PROFILE_SOCIALS.map(item => <label key={item.key}>{item.label}<input className="field" dir="ltr" autoCapitalize="none" autoComplete="off" placeholder="@" value={socials[item.key] || ''} onChange={event => { setSaved(false); setSocials(value => ({ ...value, [item.key]: event.target.value })); }} /></label>)}</details>
+        {!!problem && <p className="note" role="alert">{copy(problem)}</p>}
+        <button type="submit" className="main" disabled={busy || uploading || !form.display_name.trim()}>{copy(busy ? 'Saving…' : saved ? 'Saved' : 'Save')}</button><span role="status" className="sr">{saved ? copy('Saved') : ''}</span>
+      </form>}
+    </section><style jsx global>{`.ask .face{position:relative;display:flex;flex-direction:column;align-items:center;gap:10px;margin:0 auto 24px;width:max-content;cursor:pointer}.ask .face>span{width:104px;height:104px;border-radius:50%;overflow:hidden;background:var(--tint);color:var(--link);display:grid;place-items:center}.ask .face img{width:100%;height:100%;object-fit:cover}.ask .face b{display:flex;align-items:center;gap:7px;color:var(--link);font-size:16px}.ask .face input{position:absolute;inset:0;opacity:0;cursor:pointer}.ask .face:focus-within{outline:3px solid var(--link);outline-offset:6px;border-radius:20px}.ask .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}`}</style>
+  </StepForm></AppLayout>;
 }
-
-export const getStaticProps = async ({ locale }: { locale: string }) => ({
-  props: {
-    ...(await serverSideTranslations(locale ?? 'en', ['common'])),
-  },
-});
+export const getStaticProps = async ({ locale }: { locale: string }) => ({ props: { ...(await serverSideTranslations(locale ?? 'en', ['common'])) } });

@@ -3,6 +3,8 @@ import { ArrowUpRight, ChevronLeft, ChevronRight, Globe, Navigation, Phone } fro
 import { useThemeContext } from '../contexts/ThemeContext';
 import { useReleaseCopy } from '../hooks/useReleaseCopy';
 import PlaceReviewGrid from './PlaceReviewGrid';
+import { categoryName } from '../lib/categoryName';
+import { useCatalogCopy } from '../hooks/useCatalogCopy';
 import { coreForCategory } from '../lib/placeEvidence';
 import { categoryImageForPlace, realPlacePhotos } from '../lib/placePreviewImage';
 import { formatPlaceDistance } from '../lib/placeDistance';
@@ -30,6 +32,7 @@ export default function SignalCard({place,onClick}:{place:SignalCardPlace;onClic
   const [slide,setSlide]=useState(0);
   const trackRef=useRef<HTMLDivElement>(null);
   const actual=realPlacePhotos(place).filter(url=>!failedPhotos.includes(url));
+  const word=useCatalogCopy();
   const isCategory=!actual.length;
   // Real photos swipe; a category illustration is a single labeled fallback, never a gallery.
   const photos=isCategory?[categoryImageForPlace(place)]:actual.slice(0,MAX_CARD_PHOTOS);
@@ -40,7 +43,7 @@ export default function SignalCard({place,onClick}:{place:SignalCardPlace;onClic
     ? place.reviewSummary : buildPlaceReviewSummary(null,{category:place.tavvy_category||place.category,subcategory:place.subcategory},place.evidenceStatus||'unavailable');
   const summary={...candidateSummary,coreLabel:candidateSummary.coreLabel||coreForCategory({category:place.tavvy_category||place.category,subcategory:place.subcategory}).label};
   const distance=formatPlaceDistance(place.distance);
-  const category=(place.subcategory||place.category||'').replace(/_/g,' ');
+  const category=word(categoryName(place.subcategory||place.category));
   const address=[place.address_line1||place.address,place.city,place.state_region||place.region].filter(Boolean).join(', ');
   const website=safeWebsite(place.website);
   const coordinates=Number.isFinite(place.latitude)&&Number.isFinite(place.longitude)&&Math.abs(place.latitude!)<=90&&Math.abs(place.longitude!)<=180;
