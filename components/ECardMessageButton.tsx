@@ -23,6 +23,8 @@ interface ECardMessageButtonProps {
   cardSlug: string;
   cardOwnerName: string;
   accentColor?: string;
+  /** Lets the card place this button beside its other actions. */
+  buttonStyle?: React.CSSProperties;
   previewOnly?: boolean;
 }
 
@@ -31,6 +33,7 @@ const ECardMessageButton: React.FC<ECardMessageButtonProps> = ({
   cardSlug,
   cardOwnerName,
   accentColor = '#1E90FF',
+  buttonStyle,
   previewOnly = false,
 }) => {
   const { t } = useTranslation('common');
@@ -193,15 +196,16 @@ const ECardMessageButton: React.FC<ECardMessageButtonProps> = ({
           width: '100%', padding: '14px 20px', borderRadius: 14,
           background: accentColor, color: '#FFFFFF', border: 'none',
           fontSize: 15, fontWeight: 600, cursor: 'pointer',
-          boxShadow: `0 4px 14px ${accentColor}40`,
+          boxShadow: buttonStyle ? 'none' : `0 4px 14px ${accentColor}40`,
           transition: 'all 0.2s ease',
           fontFamily: 'inherit',
+          ...buttonStyle,
         }}
       >
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
         </svg>
-        {t('messaging.sendMessage', { defaultValue: 'Send Message' })}
+        {buttonStyle ? t('ecard.message', { defaultValue: 'Message' }) : t('messaging.sendMessage', { defaultValue: 'Send Message' })}
       </button>
 
       {/* Chat Modal */}

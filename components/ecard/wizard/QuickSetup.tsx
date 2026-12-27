@@ -1,31 +1,43 @@
 import { useReleaseCopy } from '../../../hooks/useReleaseCopy';
-/** Short setup. Its parent owns values so choosing a template never erases them. */
+/** Two short screens. The parent owns the values, so changing the design never erases them. */
 import React, { useEffect, useRef, useState } from 'react';
 import { IoCamera } from 'react-icons/io5';
-export interface QuickSetupData { fullName: string; title: string; photoFile: File | null; primaryColor: string; }
-export const EMPTY_QUICK_SETUP: QuickSetupData = {fullName:'',title:'',photoFile:null,primaryColor:'#8A05BE'};
-const QUICK_COLORS=['#8A05BE','#00C2CB','#00C853','#EF4444','#F59E0B','#EC4899','#14B8A6','#1E40AF','#D4AF37','#17013A'];
+export interface QuickSetupData { fullName: string; title: string; photoFile: File | null; photoUrl: string; primaryColor: string; phone: string; email: string; website: string; }
+export const EMPTY_QUICK_SETUP: QuickSetupData = {fullName:'',title:'',photoFile:null,photoUrl:'',primaryColor:'#8A05BE',phone:'',email:'',website:''};
 interface QuickSetupProps {
-  value: QuickSetupData; onChange:(value:QuickSetupData)=>void;
-  onCreate:(data:QuickSetupData)=>void; creating:boolean; disabled?:boolean; isDark:boolean;
+  step: 'about' | 'reach'; value: QuickSetupData; onChange:(value:QuickSetupData)=>void;
+  onNext:()=>void; onCreate:(data:QuickSetupData)=>void; creating:boolean; disabled?:boolean;
+  /** Live look at the card being made. */
+  children?: React.ReactNode; onPhotoPreview?:(url:string)=>void;
 }
-export default function QuickSetup({value,onChange,onCreate,creating,disabled=false,isDark}:QuickSetupProps) {
+export default function QuickSetup({step,value,onChange,onNext,onCreate,creating,disabled=false,children,onPhotoPreview}:QuickSetupProps) {
   const copy = useReleaseCopy();
-  const [photoPreview,setPhotoPreview]=useState<string|null>(null),photoInput=useRef<HTMLInputElement>(null);
-  useEffect(()=>{if(!value.photoFile){setPhotoPreview(null);return;}const url=URL.createObjectURL(value.photoFile);setPhotoPreview(url);return()=>URL.revokeObjectURL(url);},[value.photoFile]);
+  const [picked,setPicked]=useState<string>(''),photoInput=useRef<HTMLInputElement>(null),report=useRef(onPhotoPreview);report.current=onPhotoPreview;
+  useEffect(()=>{if(!value.photoFile){setPicked('');report.current?.('');return;}const url=URL.createObjectURL(value.photoFile);setPicked(url);report.current?.(url);return()=>URL.revokeObjectURL(url);},[value.photoFile]);
   const update=(part:Partial<QuickSetupData>)=>onChange({...value,...part});
-  const text=isDark?'#F8FAFC':'#202124',muted=isDark?'#BCC5D3':'#596170',border=isDark?'#475569':'#D1D5DB';
-  const input:React.CSSProperties={boxSizing:'border-box',width:'100%',padding:'13px 14px',border:`1px solid ${border}`,borderRadius:10,fontSize:16,background:isDark?'#1E293B':'#fff',color:text,marginTop:6};
-  const canCreate=value.fullName.trim().length>=2&&!creating&&!disabled;
-  return <form onSubmit={event=>{event.preventDefault();if(canCreate)onCreate(value);}} style={{color:text}}>
-    <h1 style={{fontSize:26,margin:'0 0 8px'}}>{copy("Create your eCard")}</h1><p style={{fontSize:15,lineHeight:1.5,color:muted,margin:'0 0 24px'}}>{copy("Start with your name. Add links and customize your card next.")}</p>
-    <input ref={photoInput} type="file" accept="image/*" aria-label={copy('Profile photo file')} hidden onChange={event=>{const file=event.target.files?.[0];if(file)update({photoFile:file});}}/>
-    <button type="button" aria-label={copy('Choose optional profile photo')} onClick={()=>photoInput.current?.click()} style={{width:88,height:88,borderRadius:'50%',border:`1px dashed ${border}`,background:isDark?'#1E293B':'#F3F4F6',color:muted,overflow:'hidden',padding:0,display:'flex',alignItems:'center',justifyContent:'center',cursor:'pointer',marginBottom:8}}>{photoPreview?<img src={photoPreview} alt={copy('Selected profile')} style={{width:'100%',height:'100%',objectFit:'cover'}}/>:<IoCamera size={30}/>}</button>
-    <p style={{fontSize:12,color:muted,margin:'0 0 22px'}}>{copy("Photo is optional")}</p>
-    <label style={{display:'block',fontSize:14,marginBottom:18}}>{copy("Full name")}<span aria-hidden="true">*</span><input name="fullName" autoComplete={"name"} required minLength={2} maxLength={200} value={value.fullName} onChange={event=>update({fullName:event.target.value})} placeholder={copy("Your full name")} style={input}/></label>
-    <label style={{display:'block',fontSize:14,marginBottom:18}}>{copy("Title / role")} <span style={{color:muted}}>{copy("(optional)")}</span><input name={"title"} value={value.title} onChange={event=>update({title:event.target.value})} placeholder={copy('e.g. Designer, Founder, Agent')} style={input}/></label>
-    <details style={{margin:'0 0 24px',borderTop:`1px solid ${border}`,borderBottom:`1px solid ${border}`}}><summary style={{padding:'16px 0',cursor:'pointer',fontSize:14}}>{copy("Primary color")}</summary><div style={{display:'flex',gap:10,flexWrap:'wrap',paddingBottom:18}}>{QUICK_COLORS.map(color=><button type="button" key={color} aria-label={copy('Use {{color}} as primary color').replace('{{color}}',color)} aria-pressed={value.primaryColor===color} onClick={()=>update({primaryColor:color})} style={{width:44,height:44,borderRadius:12,border:`3px solid ${value.primaryColor===color?text:"transparent"}`,background:color,cursor:'pointer',boxShadow:value.primaryColor===color?`0 0 0 2px ${border}`:"none"}}/>)}</div></details>
-    <button type={"submit"} disabled={!canCreate} style={{width:'100%',minHeight:48,padding:'14px 20px',border:0,borderRadius:12,fontSize:16,fontWeight:650,background:'#6C2496',color:'#fff',opacity:canCreate?1:.5,cursor:canCreate?'pointer':'default'}}>{creating?copy("Creating draft…"):copy("Create draft")}</button>
-    <p style={{textAlign:'center',fontSize:12,lineHeight:1.5,color:muted}}>{copy("Your card stays private until you publish.")}</p>
+  const photo=picked||value.photoUrl,named=value.fullName.trim().length>=2;
+  const ready=step==='about'?named&&!creating:named&&!creating&&!disabled;
+  const field=(name:keyof QuickSetupData,label:string,props:React.InputHTMLAttributes<HTMLInputElement>)=><label className="field">{copy(label)}<input name={name} value={value[name] as string} onChange={event=>update({[name]:event.target.value})} {...props}/></label>;
+  return <form className="quick-setup" onSubmit={event=>{event.preventDefault();if(!ready)return;if(step==='about')onNext();else onCreate(value);}}>
+    {step==='about'?<>
+      <h1>{copy('Who is this card for?')}</h1>
+      <input ref={photoInput} type="file" accept="image/*" aria-label={copy('Profile photo file')} hidden onChange={event=>{const file=event.target.files?.[0];if(file)update({photoFile:file});}}/>
+      <button type="button" className="photo" aria-label={copy('Choose optional profile photo')} onClick={()=>photoInput.current?.click()}><span className="circle">{photo?<img src={photo} alt={copy('Selected profile')}/>:<IoCamera size={28} aria-hidden="true"/>}</span><strong>{photo?copy('Change photo'):copy('Add a photo or logo')}</strong></button>
+      {field('fullName','Your name or business',{autoComplete:'name',required:true,minLength:2,maxLength:100})}
+      {field('title','What you do',{maxLength:100,placeholder:copy('e.g. Designer, Founder, Agent')})}
+    </>:<>
+      <h1>{copy('How can people reach you?')}</h1><p>{copy('Fill in what you want on your card. You can leave any of these empty.')}</p>
+      {field('phone','Phone',{type:'tel',autoComplete:'tel',inputMode:'tel',maxLength:40})}
+      {field('email','Email',{type:'email',autoComplete:'email',inputMode:'email',maxLength:200})}
+      {field('website','Website',{autoComplete:'url',inputMode:'url',autoCapitalize:'none',maxLength:500,placeholder:'example.com'})}
+    </>}
+    {children}
+    <div className="bar"><button type="submit" disabled={!ready}>{step==='about'?copy('Next'):creating?copy('Creating your card…'):copy('Create my card')}</button></div>
+    <style jsx>{`
+      .quick-setup{color:var(--text)}h1{font-size:27px;line-height:1.2;letter-spacing:-.025em;margin:0 0 20px}h1+p{margin:-10px 0 20px;font-size:16px;line-height:1.5;color:var(--muted)}
+      .quick-setup .photo{display:flex;align-items:center;gap:14px;width:100%;padding:0;margin:0 0 20px;border:0;background:none;color:var(--accent);font:inherit;font-size:16px;text-align:left;cursor:pointer}.circle{display:flex;align-items:center;justify-content:center;flex:none;width:76px;height:76px;border-radius:50%;overflow:hidden;background:var(--panel);color:var(--muted)}.circle img{width:100%;height:100%;object-fit:cover}
+      .quick-setup :global(.field){display:block;margin-bottom:16px;font-size:15px;font-weight:600}.quick-setup :global(.field input){box-sizing:border-box;display:block;width:100%;min-height:52px;margin-top:7px;padding:12px 16px;border:1px solid var(--border);border-radius:14px;background:var(--panel);color:var(--text);font:inherit;font-size:17px;font-weight:400}
+      .bar{position:fixed;z-index:20;left:0;right:0;bottom:0;padding:14px 20px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 30%)}.quick-setup .bar button{display:block;width:100%;max-width:480px;min-height:54px;margin:0 auto;border:0;border-radius:16px;background:#6c2496;color:#fff;font:inherit;font-size:17px;font-weight:650;cursor:pointer}.quick-setup .bar button:disabled{opacity:.45;cursor:default}
+    `}</style>
   </form>;
 }

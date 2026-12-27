@@ -20,6 +20,8 @@ import { createClient } from '@supabase/supabase-js';
 import { supabase } from '../../lib/supabaseClient';
 import { getTemplateByIdWithMigration, resolveTemplateId, TemplateLayout } from '../../config/eCardTemplates';
 import CivicCardSection from '../CivicCardSection';
+import { cardSocials, industryLabel, presentCardLink } from '../../lib/ecard/cardLinks';
+import { CardIcon, SOCIAL_ICONS } from './cardIcons';
 import ECardMessageButton from '../ECardMessageButton';
 import { useTranslation } from 'next-i18next';
 import ContentSafetyActions from '../ContentSafetyActions';
@@ -1140,9 +1142,47 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
 
   const fontStyleOverrides = getFontStyleOverrides();
 
+  // One set of link colors for every row, resolved against the surface it sits on.
+  const plainLinkRows = templateLayout === 'business-card' || templateLayout === 'pro-card' || templateLayout === 'cover-card';
+  const linkSurface = plainLinkRows ? cardData.buttonColor || (templateLayout === 'pro-card' && !proBodyIsLight ? templateStyles.buttonBg : '#f8f9fa')
+    : templateLayout === 'blogger' ? `${templateStyles.accentColor}15` : (buttonStyleOverrides.background || templateStyles.buttonBg);
+  const linkSurfaceSolid = solidSurface(linkSurface, templateLayout === 'blogger' ? '#ffffff' : socialSurfaceColor);
+  const linkTextColor = readableOnSolid(plainLinkRows && proBodyIsLight ? '#1a1a2e' : templateLayout === 'blogger' ? secondaryText : templateStyles.textColor, linkSurfaceSolid, 4.5);
+  const linkIconColor = plainLinkRows || templateLayout === 'blogger' ? readableOnSolid(templateStyles.accentColor, linkSurfaceSolid, 3) : linkTextColor;
+  const linkIconTint = { background: `${/^#[0-9a-f]{6}$/i.test(linkIconColor) ? linkIconColor : '#64748b'}1c`, color: linkIconColor };
+  const linkRowStyle: React.CSSProperties = {
+    ...styles.linkButton, background: linkSurface,
+    borderColor: plainLinkRows ? (cardData.buttonColor ? `${cardData.buttonColor}40` : proBodyIsLight ? '#e8eaee' : proBodyBorder) : templateLayout === 'blogger' ? `${templateStyles.accentColor}30` : templateStyles.buttonBorder,
+    ...buttonStyleOverrides,
+  };
+  const linkChevron = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={linkTextColor} strokeOpacity=".45" strokeWidth="2" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>;
+  const socials = cardSocials(cardData.featuredSocials as any, { instagram: cardData.socialInstagram, facebook: cardData.socialFacebook, linkedin: cardData.socialLinkedin, twitter: cardData.socialTwitter, tiktok: cardData.socialTiktok, youtube: cardData.socialYoutube, snapchat: cardData.socialSnapchat, pinterest: cardData.socialPinterest, whatsapp: cardData.socialWhatsapp });
+  const brandSocials = !cardData.socialIconColor && !!cardData.featuredSocials?.length;
+  // The main button must stand out from the card and stay readable on every palette.
+  const bodySurface = hasWhiteSocialPanel ? '#ffffff' : socialSurfaceColor;
+  const chosenScheme = templateConfig?.colorSchemes.find(cs => cs.id === (cardData as any).colorSchemeId);
+  const mainButtonColor = [cardData.buttonColor, chosenScheme?.primary, cardData.gradientColor1, templateStyles.accentColor, activeColorScheme?.primary].find(color => !!color && /^#[0-9a-f]{6}$/i.test(color) && readableOnSolid(color, bodySurface, 2.4) === color) || (isLightBg(bodySurface) ? '#111827' : '#ffffff');
+  const mainButtonText = readableOnSolid('#ffffff', mainButtonColor, 4.5);
+  const quietButton: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 50, borderRadius: 14, border: `1px solid ${isLightBg(bodySurface) ? 'rgba(17,24,39,.16)' : 'rgba(255,255,255,.28)'}`, background: isLightBg(bodySurface) ? 'rgba(17,24,39,.04)' : 'rgba(255,255,255,.1)', color: isLightBg(bodySurface) ? '#111827' : '#ffffff', fontFamily: 'inherit', fontSize: 15, fontWeight: 600, padding: '0 12px', cursor: 'pointer' };
+  // Saving the contact is the reason most people open a card, so it is the one main button.
+  const sidePadding = !isCivicCard && (hasWhiteSocialPanel || templateLayout === 'pro-card') ? '0 12px' : 0;
+  const cardActions = <div data-edit="contact" style={{ width: '100%', maxWidth: 360, margin: '0 auto 24px', padding: sidePadding, boxSizing: 'border-box' }}>
+    <button type="button" onClick={handleSaveContact} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, width: '100%', minHeight: 54, borderRadius: 16, border: 0, background: mainButtonColor, color: mainButtonText, font: 'inherit', fontSize: 16, fontWeight: 700, cursor: 'pointer' }}>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2M19 8v6M22 11h-6"/></svg>
+      {t('ecard.saveContact', { defaultValue: 'Save contact' })}
+    </button>
+    <div style={{ display: 'flex', gap: 10, marginTop: 10 }}>
+      <div style={{ flex: 1 }}><ECardMessageButton previewOnly={previewOnly} cardId={cardData.id} cardSlug={cardData.slug} cardOwnerName={cardData.fullName} accentColor={mainButtonColor} buttonStyle={quietButton} /></div>
+      <button type="button" onClick={handleShare} style={{ ...quietButton, flex: 1 }}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 15V3m0 0L7.5 7.500M12 3l4.5 4.500M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>
+        {t('common.share', { defaultValue: 'Share' })}
+      </button>
+    </div>
+  </div>;
+
   // Determine if the footer area has a light background (for logo color switching)
   // pro-card always has a white bottom section, so footer is always on light bg
-  const isLightFooterBg = templateLayout === 'pro-card' ? proBodyIsLight : (templateLayout === 'cover-card' || templateLayout === 'biz-traditional' || templateLayout === 'biz-modern' || templateLayout === 'biz-minimalist' || templateLayout === 'mobile-business' || isCivicCard) ? true : bgIsActuallyLight;
+  const isLightFooterBg = templateLayout === 'pro-card' ? proBodyIsLight : (templateLayout === 'cover-card' || templateLayout === 'biz-traditional' || templateLayout === 'biz-modern' || templateLayout === 'biz-minimalist' || templateLayout === 'business-card' || templateLayout === 'mobile-business' || isCivicCard) ? true : bgIsActuallyLight;
 
   return (
     <>
@@ -1280,6 +1320,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
             0%, 100% { box-shadow: 0 0 0 3px rgba(34,197,94,0.25); }
             50% { box-shadow: 0 0 0 6px rgba(34,197,94,0.15), 0 0 12px rgba(34,197,94,0.3); }
           }
+          @media (max-width: 480px) { .card-shell { margin-top: 0 !important; margin-bottom: 0 !important; border-top-left-radius: 0 !important; border-top-right-radius: 0 !important; } }
           .action-btn:hover {
             transform: translateY(-2px);
             box-shadow: 0 8px 24px rgba(0,0,0,0.2);
@@ -1318,6 +1359,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
             0%, 100% { box-shadow: 0 0 0 3px rgba(34,197,94,0.25); }
             50% { box-shadow: 0 0 0 6px rgba(34,197,94,0.15), 0 0 12px rgba(34,197,94,0.3); }
           }
+          @media (max-width: 480px) { .card-shell { margin-top: 0 !important; margin-bottom: 0 !important; border-top-left-radius: 0 !important; border-top-right-radius: 0 !important; } }
           .action-btn:hover {
             transform: translateY(-2px);
             box-shadow: 0 8px 24px rgba(0,0,0,0.2);
@@ -1349,7 +1391,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
               ? {
                   backgroundImage: `url(${JSON.stringify(heroImage)})`,
                   backgroundSize: 'cover',
-                  backgroundPosition: 'center',
+                  backgroundPosition: 'center top',
                 }
               : templateLayout === 'premium-static'
                 ? { background: cardData.gradientColor2 || activeColorScheme?.secondary || '#101827' }
@@ -1370,7 +1412,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
         {templateLayout === 'full-width' && (
           <div style={{
             position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 0,
-            background: `linear-gradient(to bottom, transparent 0%, transparent 30%, ${cardData.gradientColor1}cc 60%, ${cardData.gradientColor2} 100%)`,
+            background: `linear-gradient(to bottom, transparent 0%, transparent 38%, ${cardData.gradientColor1}d9 64%, ${cardData.gradientColor2} 100%)`,
           }} />
         )}
 
@@ -1417,7 +1459,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
         )}
 
         {/* Main Card Container */}
-        <div style={{
+        <div className={templateLayout === 'blogger' || templateLayout === 'premium-static' ? undefined : 'card-shell'} style={{
           ...styles.cardContainer,
           ...(templateLayout === 'blogger' ? {
             maxWidth: '400px',
@@ -1437,6 +1479,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
             padding: '0',
             borderRadius: '20px',
             overflow: 'hidden' as const,
+            background: '#ffffff',
             border: `2px solid ${templateStyles.accentColor}40`,
             boxShadow: `0 20px 60px rgba(0,0,0,0.3), 0 0 0 1px ${templateStyles.accentColor}20`,
           } : {}),
@@ -1569,7 +1612,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
           {/* Star Badge - Top Right — Opens Endorsement Popup */}
           {/* Pixel-sampled contrast: detects actual image/gradient behind badge */}
           {(() => {
-            const isLight = badgeOnLightBg ?? bgIsActuallyLight;
+            const isLight = badgeOnLightBg ?? bgIsActuallyLight, endorsements = cardData.endorsementCount ?? cardData.tapCount ?? 0;
             return (
               <button 
                 onClick={() => setShowEndorsementPopup(true)}
@@ -1588,15 +1631,9 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                   WebkitBackdropFilter: 'blur(20px)',
                 }}
               >
-                <span style={{ fontSize: '20px', lineHeight: 1, color: isLight ? '#d97706' : '#facc15' }}>★</span>
-                <span style={{
-                  ...styles.crownCount,
-                  color: isLight ? '#1a1a1a' : '#ffffff',
-                  textShadow: isLight ? 'none' : '0 1px 3px rgba(0,0,0,0.3)',
-                  fontSize: '17px',
-                  fontWeight: '700',
-                }}>{endorsementTotalsUnavailable ? '—' : cardData.endorsementCount ?? cardData.tapCount ?? 0}</span>
-                <svg width="10" height="6" viewBox="0 0 10 6" fill="none" style={{ opacity: 0.6 }}>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill={isLight ? '#8A05BE' : '#ffffff'} aria-hidden="true"><path d="M20.8 5.600a5.4 5.4 0 0 0-7.7 0L12 6.700l-1.1-1.100a5.4 5.4 0 0 0-7.7 7.700L12 22l8.8-8.700a5.4 5.4 0 0 0 0-7.700z"/></svg>
+                <span style={{ ...styles.crownCount, color: isLight ? '#1a1a1a' : '#ffffff', textShadow: 'none', fontSize: endorsements ? '16px' : '14px', fontWeight: '700' }}>{endorsementTotalsUnavailable ? '—' : endorsements || t('ecard.endorse', { defaultValue: 'Endorse' })}</span>
+                <svg width="10" height="6" viewBox="0 0 10 6" fill="none" style={{ opacity: 0.6, display: endorsements ? undefined : 'none' }}>
                   <path d="M1 1L5 5L9 1" stroke={isLight ? '#333333' : '#ffffff'} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
                 </svg>
               </button>
@@ -1680,7 +1717,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                   )}
                   <div>
                     <div style={{ fontSize: 14, fontWeight: 700, color: '#fff' }}>{cardData.company}</div>
-                    {cardData.title && <div style={{ fontSize: 11, color: templateStyles.accentColor, letterSpacing: 1, textTransform: 'uppercase' as const, fontWeight: 600 }}>{cardData.professionalCategory || cardData.title}</div>}
+                    {cardData.professionalCategory && <div style={{ fontSize: 11, color: templateStyles.accentColor, letterSpacing: 1, textTransform: 'uppercase' as const, fontWeight: 600 }}>{industryLabel(cardData.professionalCategory)}</div>}
                   </div>
                 </div>
               )}
@@ -1776,7 +1813,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                 <div style={{ width: '100%', height: 6, background: activeColorScheme?.primary || '#0c1b3a' }} />
               )}
               {/* Logo area */}
-              <div style={{ padding: cardData.bannerImageUrl ? '20px 28px 0' : '64px 28px 0', display: 'flex', alignItems: 'center', gap: 10 }}>
+              {(cardData.companyLogoUrl || cardData.company) && <div style={{ padding: cardData.bannerImageUrl ? '20px 28px 0' : '64px 28px 0', display: 'flex', alignItems: 'center', gap: 10 }}>
                 {cardData.companyLogoUrl ? (
                   <img src={cardData.companyLogoUrl} alt="" style={{ width: 36, height: 36, objectFit: 'contain', borderRadius: 8 }} />
                 ) : (
@@ -1785,9 +1822,9 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                   </div>
                 )}
                 {cardData.company && <span style={{ fontSize: 14, fontWeight: 700, color: activeColorScheme?.primary || '#0c1b3a', letterSpacing: 0.5 }}>{cardData.company}</span>}
-              </div>
+              </div>}
               {/* Gold accent line */}
-              <div style={{ width: 50, height: 2, background: templateStyles.accentColor, margin: '16px auto' }} />
+              <div style={{ width: 50, height: 2, background: templateStyles.accentColor, margin: cardData.bannerImageUrl || cardData.companyLogoUrl || cardData.company ? '16px auto' : '64px auto 16px' }} />
               {/* Centered photo */}
               {cardData.profilePhotoUrl && (
                 <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}>
@@ -1828,7 +1865,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                 {/* Content overlay */}
                 <div style={{ position: cardData.bannerImageUrl ? 'absolute' : 'relative' as const, bottom: cardData.bannerImageUrl ? 0 : undefined, left: 0, right: 0, padding: cardData.bannerImageUrl ? '24px 28px 56px' : '76px 28px 56px' }}>
                   {/* Logo */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16 }}>
+                  {(cardData.companyLogoUrl || cardData.company) && <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16 }}>
                     {cardData.companyLogoUrl ? (
                       <img src={cardData.companyLogoUrl} alt="" style={{ width: 28, height: 28, objectFit: 'contain', borderRadius: 6 }} />
                     ) : (
@@ -1837,7 +1874,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                       </div>
                     )}
                     {cardData.company && <span style={{ fontSize: 12, fontWeight: 600, color: 'rgba(255,255,255,0.9)', letterSpacing: 0.5 }}>{cardData.company}</span>}
-                  </div>
+                  </div>}
                   {/* Name + Title (left) */}
                   <div style={{ paddingRight: 130 }}>
                     <h1 style={{ fontSize: 26, fontWeight: 700, color: '#fff', margin: 0, lineHeight: 1.2, ...fontStyleOverrides }}>{cardData.fullName}</h1>
@@ -1875,7 +1912,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                 </div>
               )}
               {/* Small logo */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 24 }}>
+              {(cardData.companyLogoUrl || cardData.company) && <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 24 }}>
                 {cardData.companyLogoUrl ? (
                   <img src={cardData.companyLogoUrl} alt="" style={{ width: 28, height: 28, objectFit: 'contain', borderRadius: 6 }} />
                 ) : (
@@ -1884,7 +1921,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                   </div>
                 )}
                 {cardData.company && <span style={{ fontSize: 11, fontWeight: 500, color: '#999', letterSpacing: 1, textTransform: 'uppercase' as const }}>{cardData.company}</span>}
-              </div>
+              </div>}
               {/* Square photo */}
               {cardData.profilePhotoUrl && (
                 <div style={{ width: 120, height: 120, borderRadius: 12, overflow: 'hidden', boxShadow: '0 2px 12px rgba(0,0,0,0.06)', marginBottom: 18 }}>
@@ -1945,7 +1982,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                 {/* Endorsement count badge */}
                 {!endorsementTotalsUnavailable && cardData.endorsementCount > 0 && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 4, background: `${templateStyles.accentColor}15`, padding: '6px 12px', borderRadius: 20 }}>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill={templateStyles.accentColor}><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill={templateStyles.accentColor}><path d="M20.8 5.6a5.4 5.4 0 0 0-7.7 0L12 6.7l-1.1-1.1a5.4 5.4 0 0 0-7.7 7.700L12 22l8.8-8.700a5.4 5.4 0 0 0 0-7.700z"/></svg>
                     <span style={{ fontSize: 13, fontWeight: 700, color: templateStyles.accentColor }}>{cardData.endorsementCount}</span>
                   </div>
                 )}
@@ -2041,9 +2078,9 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
               })()}
               {/* ═══ OFFLINE / NOT LIVE STATE ═══ */}
               {(!cardData.liveSession || !cardData.liveSession.isLive) && templateLayout === 'mobile-business' && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 20px', background: '#fafafa', borderTop: '1px solid #f0f0f0', borderBottom: '1px solid #f0f0f0' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 20px', background: '#fafafa', borderTop: '1px solid #f0f0f0', borderBottom: '1px solid #f0f0f0', marginBottom: 16 }}>
                   <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: '#d1d5db' }} />
-                  <span style={{ fontSize: 13, color: '#999', fontWeight: 500 }}>Currently offline</span>
+                  <span style={{ fontSize: 13, color: '#666', fontWeight: 500 }}>Not live right now</span>
                   {cardData.address1 && (
                     <span style={{ fontSize: 12, color: '#bbb', marginLeft: 'auto' }}>📍 {cardData.city || cardData.address1}</span>
                   )}
@@ -2086,7 +2123,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
               {/* Banner with cross accent */}
               <div style={{
                 width: '100%', height: cardData.bannerImageUrl ? 180 : 88, position: 'relative',
-                background: `linear-gradient(135deg, ${activeColorScheme?.primary || '#1a1a2e'} 0%, ${activeColorScheme?.secondary || '#2d1b4e'} 100%)`,
+                background: cardData.bannerImageUrl ? `linear-gradient(135deg, ${activeColorScheme?.primary || '#1a1a2e'} 0%, ${activeColorScheme?.secondary || '#2d1b4e'} 100%)` : 'transparent',
                 overflow: 'hidden',
               }}>
                 {cardData.bannerImageUrl && (
@@ -2126,10 +2163,10 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
           <div style={{
             ...styles.profileSection,
             ...((templateLayout === 'pro-realtor' || templateLayout === 'pro-card') && cardData.bannerImageUrl ? { zIndex: 3, position: 'relative' as const } : {}),
-            ...(templateLayout === 'full-width' ? { marginTop: '40vh', zIndex: 2 } : {}),
+            ...(templateLayout === 'full-width' ? { marginTop: '48vh', zIndex: 2 } : {}),
             ...(templateLayout === 'premium-static' ? { zIndex: 2 } : {}),
             ...(templateLayout === 'pro-creative' || templateLayout === 'pro-card' ? { alignItems: 'flex-start' } : {}),
-            ...(templateLayout === 'business-card' ? { padding: '0 24px 20px', background: '#FFFFFF', color: '#1a1a2e' } : {}),
+            ...(templateLayout === 'business-card' ? { padding: '0 24px 4px', marginBottom: 0, background: '#FFFFFF', color: '#1a1a2e' } : {}),
             ...(templateLayout === 'pro-card' ? { padding: '14px 28px 4px', marginBottom: 8, background: activeColorScheme?.cardBg || '#ffffff', color: proBodyText } : {}),
             ...(templateLayout === 'cover-card' ? { padding: '12px 28px 4px', marginBottom: 8, background: '#ffffff', color: '#1a1a2e', alignItems: 'flex-start' } : {}),
             ...(templateLayout === 'biz-traditional' ? { padding: '0', display: 'none' } : {}),
@@ -2238,7 +2275,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
               ...(isFlagCivic ? { color: '#ffffff', textShadow: '0 2px 8px rgba(0,0,0,0.5), 0 1px 3px rgba(0,0,0,0.3)', fontWeight: '800' } : {}),
             }}>{cardData.fullName}</h1>}
             {/* Title (skip for pro-card, biz templates, and civic templates that show title in header) */}
-            {cardData.title && templateLayout !== 'pro-card' && templateLayout !== 'biz-traditional' && templateLayout !== 'biz-modern' && templateLayout !== 'biz-minimalist' && templateLayout !== 'mobile-business' && !isCleanCivic && <p style={{
+            {cardData.title && templateLayout !== 'pro-card' && templateLayout !== 'biz-traditional' && templateLayout !== 'biz-modern' && templateLayout !== 'biz-minimalist' && templateLayout !== 'mobile-business' && (!isNonClassicCivic || isFlagCivic) && <p style={{
               ...styles.title,
               color: templateStyles.textColor,
               opacity: 0.9,
@@ -2337,7 +2374,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
               <div style={{ width: '100%', marginTop: 16, zIndex: 1, position: 'relative' as const }}>
                 <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: 2, textTransform: 'uppercase' as const, color: templateStyles.accentColor, marginBottom: 8 }}>Industry</div>
                 <div style={{ display: 'flex', flexWrap: 'wrap' as const, gap: 6 }}>
-                  <span style={{ padding: '6px 14px', borderRadius: 20, background: `${templateStyles.accentColor}15`, border: `1px solid ${templateStyles.accentColor}25`, fontSize: 13, fontWeight: 600, color: templateStyles.textColor }}>{cardData.professionalCategory}</span>
+                  <span style={{ padding: '6px 14px', borderRadius: 20, background: `${templateStyles.accentColor}15`, border: `1px solid ${templateStyles.accentColor}25`, fontSize: 13, fontWeight: 600, color: templateStyles.textColor }}>{industryLabel(cardData.professionalCategory)}</span>
                 </div>
               </div>
             )}
@@ -2566,7 +2603,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ccc" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
                 </a>
               )}
-              {cardData.socialInstagram && (
+              {cardData.socialInstagram && !cardData.showSocialIcons && (
                 <a href={`https://instagram.com/${cardData.socialInstagram.replace('@', '')}`} target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', padding: '12px 0', borderBottom: '1px solid #f0f0f0', textDecoration: 'none', color: '#333' }}>
                   <div style={{ width: 38, height: 38, borderRadius: '50%', background: `${socialIconColor}10`, display: 'flex', alignItems: 'center', justifyContent: 'center', marginRight: 14, flexShrink: 0 }}>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill={socialIconColor}><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zM12 0C8.741 0 8.333.014 7.053.072 2.695.272.273 2.69.073 7.052.014 8.333 0 8.741 0 12c0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98C8.333 23.986 8.741 24 12 24c3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98C15.668.014 15.259 0 12 0zm0 5.838a6.162 6.162 0 100 12.324 6.162 6.162 0 000-12.324zM12 16a4 4 0 110-8 4 4 0 010 8zm6.406-11.845a1.44 1.44 0 100 2.881 1.44 1.44 0 000-2.881z"/></svg>
@@ -2578,7 +2615,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ccc" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
                 </a>
               )}
-              {cardData.socialLinkedin && (
+              {cardData.socialLinkedin && !cardData.showSocialIcons && (
                 <a href={`https://linkedin.com/in/${cardData.socialLinkedin}`} target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', padding: '12px 0', borderBottom: '1px solid #f0f0f0', textDecoration: 'none', color: '#333' }}>
                   <div style={{ width: 38, height: 38, borderRadius: '50%', background: `${socialIconColor}10`, display: 'flex', alignItems: 'center', justifyContent: 'center', marginRight: 14, flexShrink: 0 }}>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill={socialIconColor}><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg>
@@ -2590,7 +2627,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ccc" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
                 </a>
               )}
-              {cardData.socialTiktok && (
+              {cardData.socialTiktok && !cardData.showSocialIcons && (
                 <a href={`https://tiktok.com/${cardData.socialTiktok.replace('@', '')}`} target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', padding: '12px 0', borderBottom: '1px solid #f0f0f0', textDecoration: 'none', color: '#333' }}>
                   <div style={{ width: 38, height: 38, borderRadius: '50%', background: `${socialIconColor}10`, display: 'flex', alignItems: 'center', justifyContent: 'center', marginRight: 14, flexShrink: 0 }}>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill={socialIconColor}><path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-2.88 2.5 2.89 2.89 0 01-2.89-2.89 2.89 2.89 0 012.89-2.89c.28 0 .54.04.79.1v-3.5a6.37 6.37 0 00-.79-.05A6.34 6.34 0 003.15 15.2a6.34 6.34 0 0010.86 4.46V13a8.28 8.28 0 005.58 2.16V11.7a4.83 4.83 0 01-3.77-1.24V6.69h3.77z"/></svg>
@@ -2658,7 +2695,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ccc" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
                 </a>
               )}
-              {cardData.socialInstagram && (
+              {cardData.socialInstagram && !cardData.showSocialIcons && (
                 <a href={`https://instagram.com/${cardData.socialInstagram.replace('@', '')}`} target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', padding: '12px 0', borderBottom: '1px solid #f0f0f0', textDecoration: 'none', color: '#333' }}>
                   <div style={{ width: 40, height: 40, borderRadius: 12, background: `${socialIconColor}15`, display: 'flex', alignItems: 'center', justifyContent: 'center', marginRight: 14, color: socialIconColor, flexShrink: 0 }}>
                     <svg width="18" height="18" viewBox="0 0 24 24" fill={socialIconColor}><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zM12 0C8.741 0 8.333.014 7.053.072 2.695.272.273 2.69.073 7.052.014 8.333 0 8.741 0 12c0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98C8.333 23.986 8.741 24 12 24c3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98C15.668.014 15.259 0 12 0zm0 5.838a6.162 6.162 0 100 12.324 6.162 6.162 0 000-12.324zM12 16a4 4 0 110-8 4 4 0 010 8zm6.406-11.845a1.44 1.44 0 100 2.881 1.44 1.44 0 000-2.881z"/></svg>
@@ -2670,7 +2707,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ccc" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
                 </a>
               )}
-              {cardData.socialLinkedin && (
+              {cardData.socialLinkedin && !cardData.showSocialIcons && (
                 <a href={`https://linkedin.com/in/${cardData.socialLinkedin}`} target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', padding: '12px 0', borderBottom: '1px solid #f0f0f0', textDecoration: 'none', color: '#333' }}>
                   <div style={{ width: 40, height: 40, borderRadius: 12, background: `${socialIconColor}15`, display: 'flex', alignItems: 'center', justifyContent: 'center', marginRight: 14, color: socialIconColor, flexShrink: 0 }}>
                     <svg width="18" height="18" viewBox="0 0 24 24" fill={socialIconColor}><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg>
@@ -2682,7 +2719,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ccc" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
                 </a>
               )}
-              {cardData.socialTiktok && (
+              {cardData.socialTiktok && !cardData.showSocialIcons && (
                 <a href={`https://tiktok.com/${cardData.socialTiktok.replace('@', '')}`} target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', padding: '12px 0', borderBottom: '1px solid #f0f0f0', textDecoration: 'none', color: '#333' }}>
                   <div style={{ width: 40, height: 40, borderRadius: 12, background: `${socialIconColor}15`, display: 'flex', alignItems: 'center', justifyContent: 'center', marginRight: 14, color: socialIconColor, flexShrink: 0 }}>
                     <svg width="18" height="18" viewBox="0 0 24 24" fill={socialIconColor}><path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-2.88 2.5 2.89 2.89 0 01-2.89-2.89 2.89 2.89 0 012.89-2.89c.28 0 .54.04.79.1v-3.5a6.37 6.37 0 00-.79-.05A6.34 6.34 0 003.15 15.2a6.34 6.34 0 0010.86 4.46V13a8.28 8.28 0 005.58 2.16V11.7a4.83 4.83 0 01-3.77-1.24V6.69h3.77z"/></svg>
@@ -2699,7 +2736,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
 
           {/* Biz Minimalist: Ultra-clean contact rows with thin icons */}
           {templateLayout === 'biz-minimalist' && cardData.showContactInfo && (
-            <div style={{ width: '100%', display: 'flex', flexDirection: 'column' as const, gap: 12 }}>
+            <div style={{ width: '100%', display: 'flex', flexDirection: 'column' as const, gap: 14, margin: '14px 0 6px' }}>
               {cardData.phone && (
                 <a href={`tel:${cardData.phone}`} style={{ display: 'flex', alignItems: 'center', gap: 12, textDecoration: 'none', color: '#333' }}>
                   <PhoneIcon />
@@ -2724,19 +2761,19 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                   <span style={{ fontSize: 14, color: '#333' }}>{fullAddress}</span>
                 </a>
               )}
-              {cardData.socialInstagram && (
+              {cardData.socialInstagram && !cardData.showSocialIcons && (
                 <a href={`https://instagram.com/${cardData.socialInstagram.replace('@', '')}`} target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', gap: 12, textDecoration: 'none', color: '#333' }}>
                   <svg width="18" height="18" viewBox="0 0 24 24" fill={socialIconColor}><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zM12 0C8.741 0 8.333.014 7.053.072 2.695.272.273 2.69.073 7.052.014 8.333 0 8.741 0 12c0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98C8.333 23.986 8.741 24 12 24c3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98C15.668.014 15.259 0 12 0zm0 5.838a6.162 6.162 0 100 12.324 6.162 6.162 0 000-12.324zM12 16a4 4 0 110-8 4 4 0 010 8zm6.406-11.845a1.44 1.44 0 100 2.881 1.44 1.44 0 000-2.881z"/></svg>
                   <span style={{ fontSize: 14, color: '#333' }}>{cardData.socialInstagram}</span>
                 </a>
               )}
-              {cardData.socialLinkedin && (
+              {cardData.socialLinkedin && !cardData.showSocialIcons && (
                 <a href={`https://linkedin.com/in/${cardData.socialLinkedin}`} target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', gap: 12, textDecoration: 'none', color: '#333' }}>
                   <svg width="18" height="18" viewBox="0 0 24 24" fill={socialIconColor}><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg>
                   <span style={{ fontSize: 14, color: '#333' }}>{cardData.socialLinkedin}</span>
                 </a>
               )}
-              {cardData.socialTiktok && (
+              {cardData.socialTiktok && !cardData.showSocialIcons && (
                 <a href={`https://tiktok.com/${cardData.socialTiktok.replace('@', '')}`} target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', gap: 12, textDecoration: 'none', color: '#333' }}>
                   <svg width="18" height="18" viewBox="0 0 24 24" fill={socialIconColor}><path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-2.88 2.5 2.89 2.89 0 01-2.89-2.89 2.89 2.89 0 012.89-2.89c.28 0 .54.04.79.1v-3.5a6.37 6.37 0 00-.79-.05A6.34 6.34 0 003.15 15.2a6.34 6.34 0 0010.86 4.46V13a8.28 8.28 0 005.58 2.16V11.7a4.83 4.83 0 01-3.77-1.24V6.69h3.77z"/></svg>
                   <span style={{ fontSize: 14, color: '#333' }}>{cardData.socialTiktok}</span>
@@ -2875,204 +2912,20 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
             )}
           </div>}
 
-          {/* Featured Social Icons */}
-          {cardData.showSocialIcons && cardData.featuredSocials && cardData.featuredSocials.length > 0 && (
-            <div style={{...styles.featuredSocials, ...(isFlagCivic ? { position: 'relative' as const, zIndex: 2 } : {})}}>
-              {cardData.featuredSocials.map((item, index) => {
-                const platform = typeof item === 'string' ? item : item.platform;
-                const url = typeof item === 'string' ? '' : (item.url || '');
-                const platformConfig: Record<string, { bgColor: string; label: string; svgPath: string; urlPrefix: string }> = {
-                  instagram: { bgColor: '#E4405F', label: 'Instagram', svgPath: 'M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z', urlPrefix: 'https://instagram.com/' },
-                  tiktok: { bgColor: '#000000', label: 'TikTok', svgPath: 'M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z', urlPrefix: 'https://tiktok.com/@' },
-                  youtube: { bgColor: '#FF0000', label: 'YouTube', svgPath: 'M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814z', urlPrefix: 'https://youtube.com/@' },
-                  twitter: { bgColor: '#1DA1F2', label: 'X', svgPath: 'M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z', urlPrefix: 'https://x.com/' },
-                  linkedin: { bgColor: '#0A66C2', label: 'LinkedIn', svgPath: 'M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z', urlPrefix: 'https://linkedin.com/in/' },
-                  facebook: { bgColor: '#1877F2', label: 'Facebook', svgPath: 'M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z', urlPrefix: 'https://facebook.com/' },
-                  whatsapp: { bgColor: '#25D366', label: 'WhatsApp', svgPath: 'M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z', urlPrefix: 'https://wa.me/' },
-                  snapchat: { bgColor: '#FFFC00', label: 'Snapchat', svgPath: 'M12.017 0C5.396 0 .029 5.367.029 11.987c0 5.079 3.158 9.417 7.618 11.162-.105-.949-.199-2.403.041-3.439.219-.937 1.406-5.957 1.406-5.957s-.359-.72-.359-1.781c0-1.663.967-2.911 2.168-2.911 1.024 0 1.518.769 1.518 1.688 0 1.029-.653 2.567-.992 3.992-.285 1.193.6 2.165 1.775 2.165 2.128 0 3.768-2.245 3.768-5.487 0-2.861-2.063-4.869-5.008-4.869-3.41 0-5.409 2.562-5.409 5.199 0 1.033.394 2.143.889 2.741.099.12.112.225.085.345-.09.375-.293 1.199-.334 1.363-.053.225-.172.271-.401.165-1.495-.69-2.433-2.878-2.433-4.646 0-3.776 2.748-7.252 7.92-7.252 4.158 0 7.392 2.967 7.392 6.923 0 4.135-2.607 7.462-6.233 7.462-1.214 0-2.354-.629-2.758-1.379l-.749 2.848c-.269 1.045-1.004 2.352-1.498 3.146 1.123.345 2.306.535 3.55.535 6.607 0 11.985-5.365 11.985-11.987C23.97 5.39 18.592.026 11.985.026L12.017 0z', urlPrefix: 'https://snapchat.com/add/' },
-                  spotify: { bgColor: '#1DB954', label: 'Spotify', svgPath: 'M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z', urlPrefix: 'https://open.spotify.com/user/' },
-                  telegram: { bgColor: '#0088CC', label: 'Telegram', svgPath: 'M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z', urlPrefix: 'https://t.me/' },
-                };
-                const config = platformConfig[platform];
-                if (!config) return null;
-                
-                // Build the link URL
-                let href = '';
-                if (url) {
-                  href = url.startsWith('http') ? url : `${config.urlPrefix}${url.replace('@', '')}`;
-                } else {
-                  href = '#';
-                }
-                
-                return (
-                  <a
-                    key={`featured-${platform}-${index}`}
-                    href={href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{
-                      ...styles.featuredSocialButton,
-                      backgroundColor: cardData.socialIconColor || config.bgColor,
-                    }}
-                    title={config.label}
-                  >
-                    <svg viewBox="0 0 24 24" width="22" height="22" fill={readableOnSolid('#ffffff', cardData.socialIconColor || config.bgColor)}>
-                      <path d={config.svgPath} />
-                    </svg>
-                  </a>
-                );
+          {/* Social networks: one row, each once */}
+          {cardData.showSocialIcons && socials.length > 0 && (
+            <div data-edit="social" style={{ ...styles.featuredSocials, flexWrap: 'wrap' as const, gap: '9px', marginTop: 16, ...(isFlagCivic ? { position: 'relative' as const, zIndex: 2 } : {}) }}>
+              {socials.map(({ platform, href }) => {
+                const icon = SOCIAL_ICONS[platform], fill = brandSocials ? icon.color : cardData.socialIconColor || socialButtonBackground;
+                return <a key={platform} href={href} target="_blank" rel="noopener noreferrer" className="social-btn" title={icon.label} aria-label={icon.label}
+                  style={{ ...styles.featuredSocialButton, background: brandSocials || cardData.socialIconColor ? fill : templateStyles.buttonBg, border: `1px solid ${brandSocials || cardData.socialIconColor ? (isLightBg(bodySurface) ? 'transparent' : 'rgba(255,255,255,.22)') : templateStyles.buttonBorder}` }}>
+                  <svg viewBox="0 0 24 24" width="21" height="21" fill={brandSocials || cardData.socialIconColor ? readableOnSolid('#ffffff', fill) : socialButtonIconColor} aria-hidden="true"><path fillRule="evenodd" d={icon.path}/></svg>
+                </a>;
               })}
             </div>
           )}
 
-          {/* Social Links — skip platforms already shown in Featured Socials */}
-          {cardData.showSocialIcons && hasSocialLinks && (() => {
-            const featuredPlatforms = new Set(
-              (cardData.featuredSocials || []).map((item: any) => typeof item === 'string' ? item : item.platform)
-            );
-            const showInstagram = cardData.socialInstagram && !featuredPlatforms.has('instagram');
-            const showFacebook = cardData.socialFacebook && !featuredPlatforms.has('facebook');
-            const showLinkedin = cardData.socialLinkedin && !featuredPlatforms.has('linkedin');
-            const showTwitter = cardData.socialTwitter && !featuredPlatforms.has('twitter');
-            const showTiktok = cardData.socialTiktok && !featuredPlatforms.has('tiktok');
-            const showYoutube = cardData.socialYoutube && !featuredPlatforms.has('youtube');
-            const showSnapchat = cardData.socialSnapchat && !featuredPlatforms.has('snapchat');
-            const showPinterest = cardData.socialPinterest && !featuredPlatforms.has('pinterest');
-            const showWhatsapp = cardData.socialWhatsapp && !featuredPlatforms.has('whatsapp');
-            const hasAny = showInstagram || showFacebook || showLinkedin || showTwitter || showTiktok || showYoutube || showSnapchat || showPinterest || showWhatsapp;
-            if (!hasAny) return null;
-            return (
-            <div style={styles.socialLinks}>
-              {showInstagram && (
-                <a 
-                  href={`https://instagram.com/${cardData.socialInstagram}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="social-btn"
-                  style={{...styles.socialButton, background: templateStyles.buttonBg, borderColor: templateStyles.buttonBorder}}
-                  title="Instagram"
-                >
-                  <svg viewBox="0 0 24 24" width="20" height="20" fill={socialButtonIconColor}>
-                    <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/>
-                  </svg>
-                </a>
-              )}
-              {showFacebook && (
-                <a 
-                  href={cardData.socialFacebook.startsWith('http') ? cardData.socialFacebook : `https://facebook.com/${cardData.socialFacebook}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="social-btn"
-                  style={{...styles.socialButton, background: templateStyles.buttonBg, borderColor: templateStyles.buttonBorder}}
-                  title="Facebook"
-                >
-                  <svg viewBox="0 0 24 24" width="20" height="20" fill={socialButtonIconColor}>
-                    <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
-                  </svg>
-                </a>
-              )}
-              {showLinkedin && (
-                <a 
-                  href={cardData.socialLinkedin.startsWith('http') ? cardData.socialLinkedin : `https://linkedin.com/in/${cardData.socialLinkedin}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="social-btn"
-                  style={{...styles.socialButton, background: templateStyles.buttonBg, borderColor: templateStyles.buttonBorder}}
-                  title="LinkedIn"
-                >
-                  <svg viewBox="0 0 24 24" width="20" height="20" fill={socialButtonIconColor}>
-                    <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/>
-                  </svg>
-                </a>
-              )}
-              {showTwitter && (
-                <a 
-                  href={`https://twitter.com/${cardData.socialTwitter}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="social-btn"
-                  style={{...styles.socialButton, background: templateStyles.buttonBg, borderColor: templateStyles.buttonBorder}}
-                  title="X (Twitter)"
-                >
-                  <svg viewBox="0 0 24 24" width="20" height="20" fill={socialButtonIconColor}>
-                    <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
-                  </svg>
-                </a>
-              )}
-              {showTiktok && (
-                <a 
-                  href={`https://tiktok.com/@${cardData.socialTiktok}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="social-btn"
-                  style={{...styles.socialButton, background: templateStyles.buttonBg, borderColor: templateStyles.buttonBorder}}
-                  title="TikTok"
-                >
-                  <svg viewBox="0 0 24 24" width="20" height="20" fill={socialButtonIconColor}>
-                    <path d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z"/>
-                  </svg>
-                </a>
-              )}
-              {showYoutube && (
-                <a 
-                  href={cardData.socialYoutube.startsWith('http') ? cardData.socialYoutube : `https://youtube.com/@${cardData.socialYoutube}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="social-btn"
-                  style={{...styles.socialButton, background: templateStyles.buttonBg, borderColor: templateStyles.buttonBorder}}
-                  title="YouTube"
-                >
-                  <svg viewBox="0 0 24 24" width="20" height="20" fill={socialButtonIconColor}>
-                    <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
-                  </svg>
-                </a>
-              )}
-              {showSnapchat && (
-                <a 
-                  href={`https://snapchat.com/add/${cardData.socialSnapchat}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="social-btn"
-                  style={{...styles.socialButton, background: templateStyles.buttonBg, borderColor: templateStyles.buttonBorder}}
-                  title="Snapchat"
-                >
-                  <svg viewBox="0 0 24 24" width="20" height="20" fill={socialButtonIconColor}>
-                    <path d="M12.206.793c.99 0 4.347.276 5.93 3.821.529 1.193.403 3.219.299 4.847l-.003.06c-.012.18-.022.345-.03.51.075.045.203.09.401.09.3-.016.659-.12 1.033-.301.165-.088.344-.104.464-.104.182 0 .359.029.509.09.45.149.734.479.734.838.015.449-.39.839-1.213 1.168-.089.029-.209.075-.344.119-.45.135-1.139.36-1.333.81-.09.224-.061.524.12.868l.015.015c.06.136 1.526 3.475 4.791 4.014.255.044.435.27.42.509 0 .075-.015.149-.045.225-.24.569-1.273.988-3.146 1.271-.059.091-.12.375-.164.57-.029.179-.074.36-.134.553-.076.271-.27.405-.555.405h-.03c-.135 0-.313-.031-.538-.074-.36-.075-.765-.135-1.273-.135-.3 0-.599.015-.913.074-.6.104-1.123.464-1.723.884-.853.599-1.826 1.288-3.294 1.288-.06 0-.119-.015-.18-.015h-.149c-1.468 0-2.427-.675-3.279-1.288-.599-.42-1.107-.779-1.707-.884-.314-.045-.629-.074-.928-.074-.54 0-.958.089-1.272.149-.211.043-.391.074-.54.074-.374 0-.523-.224-.583-.42-.061-.192-.09-.389-.135-.567-.046-.181-.105-.494-.166-.57-1.918-.222-2.95-.642-3.189-1.226-.031-.063-.052-.15-.055-.225-.015-.243.165-.465.42-.509 3.264-.54 4.73-3.879 4.791-4.02l.016-.029c.18-.345.224-.645.119-.869-.195-.434-.884-.658-1.332-.809-.121-.029-.24-.074-.346-.119-1.107-.435-1.257-.93-1.197-1.273.09-.479.674-.793 1.168-.793.146 0 .27.029.383.074.42.194.789.3 1.104.3.234 0 .384-.06.465-.105l-.046-.569c-.098-1.626-.225-3.651.307-4.837C7.392 1.077 10.739.807 11.727.807l.419-.015h.06z"/>
-                  </svg>
-                </a>
-              )}
-              {showPinterest && (
-                <a 
-                  href={`https://pinterest.com/${cardData.socialPinterest}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="social-btn"
-                  style={{...styles.socialButton, background: templateStyles.buttonBg, borderColor: templateStyles.buttonBorder}}
-                  title="Pinterest"
-                >
-                  <svg viewBox="0 0 24 24" width="20" height="20" fill={socialButtonIconColor}>
-                    <path d="M12.017 0C5.396 0 .029 5.367.029 11.987c0 5.079 3.158 9.417 7.618 11.162-.105-.949-.199-2.403.041-3.439.219-.937 1.406-5.957 1.406-5.957s-.359-.72-.359-1.781c0-1.663.967-2.911 2.168-2.911 1.024 0 1.518.769 1.518 1.688 0 1.029-.653 2.567-.992 3.992-.285 1.193.6 2.165 1.775 2.165 2.128 0 3.768-2.245 3.768-5.487 0-2.861-2.063-4.869-5.008-4.869-3.41 0-5.409 2.562-5.409 5.199 0 1.033.394 2.143.889 2.741.099.12.112.225.085.345-.09.375-.293 1.199-.334 1.363-.053.225-.172.271-.401.165-1.495-.69-2.433-2.878-2.433-4.646 0-3.776 2.748-7.252 7.92-7.252 4.158 0 7.392 2.967 7.392 6.923 0 4.135-2.607 7.462-6.233 7.462-1.214 0-2.354-.629-2.758-1.379l-.749 2.848c-.269 1.045-1.004 2.352-1.498 3.146 1.123.345 2.306.535 3.55.535 6.607 0 11.985-5.365 11.985-11.987C23.97 5.39 18.592.026 11.985.026L12.017 0z"/>
-                  </svg>
-                </a>
-              )}
-              {showWhatsapp && (
-                <a 
-                  href={`https://wa.me/${cardData.socialWhatsapp.replace(/[^0-9]/g, '')}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="social-btn"
-                  style={{...styles.socialButton, background: templateStyles.buttonBg, borderColor: templateStyles.buttonBorder}}
-                  title="WhatsApp"
-                >
-                  <svg viewBox="0 0 24 24" width="20" height="20" fill={socialButtonIconColor}>
-                    <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
-                  </svg>
-                </a>
-              )}
-
-            </div>
-            );
-          })()}
+          {!isCivicCard && cardActions}
 
           {/* Divider */}
           <div style={{...styles.divider, background: templateLayout === 'pro-card' || templateLayout === 'cover-card' || templateLayout === 'biz-traditional' || templateLayout === 'biz-modern' || templateLayout === 'biz-minimalist' || bgIsActuallyLight ? 'linear-gradient(90deg, transparent, rgba(0,0,0,0.1), transparent)' : 'linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent)', ...(isFlagCivic ? { position: 'relative' as const, zIndex: 2 } : {})}} />
@@ -3115,7 +2968,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
 
           {/* Gallery Block */}
           {cardData.galleryImages && cardData.galleryImages.length > 0 && (
-            <div style={styles.galleryBlock}>
+            <div data-edit="media" style={styles.galleryBlock}>
               {cardData.galleryTitle && (
                 <h3 style={{...styles.galleryTitle, ...(isLightFooterBg ? { color: '#333333' } : {})}}>{cardData.galleryTitle}</h3>
               )}
@@ -3155,7 +3008,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
 
           {/* ═══ MENU BLOCK (mobile-business template) ═══ */}
           {cardData.menuItems && cardData.menuItems.length > 0 && (
-            <div style={{ width: '100%', maxWidth: 360, marginBottom: 24 }}>
+            <div data-edit="menu" style={{ width: '100%', maxWidth: 360, marginBottom: 24 }}>
               {/* Menu header */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 16 }}>
                 <div style={{ width: 24, height: 1, background: isLightFooterBg ? 'rgba(0,0,0,0.15)' : 'rgba(255,255,255,0.3)' }} />
@@ -3279,13 +3132,12 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                   display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
                 }}
               >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill={templateStyles.accentColor}><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill={templateStyles.accentColor}><path d="M20.8 5.6a5.4 5.4 0 0 0-7.7 0L12 6.7l-1.1-1.1a5.4 5.4 0 0 0-7.7 7.700L12 22l8.8-8.700a5.4 5.4 0 0 0 0-7.700z"/></svg>
                 Endorse this business
               </button>
             </div>
           )}
 
-          {!previewOnly && <div style={{width:'100%',maxWidth:400,margin:'12px auto'}}><ContentSafetyActions kind="ecard" contentId={cardData.id}/></div>}
 
           {/* Testimonials Block */}
           {cardData.testimonials && cardData.testimonials.length > 0 && templateLayout !== 'mobile-business' && (
@@ -3320,7 +3172,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                         <div style={styles.testimonialStars}>
                           {[1, 2, 3, 4, 5].map((star) => (
                             <svg key={star} width="14" height="14" viewBox="0 0 24 24" fill={star <= testimonial.rating ? '#FFD700' : (isLightFooterBg ? 'rgba(0,0,0,0.15)' : 'rgba(255,255,255,0.3)')}>
-                              <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
+                              <path d="M20.8 5.6a5.4 5.4 0 0 0-7.7 0L12 6.7l-1.1-1.1a5.4 5.4 0 0 0-7.7 7.700L12 22l8.8-8.700a5.4 5.4 0 0 0 0-7.700z"/>
                             </svg>
                           ))}
                         </div>
@@ -3509,7 +3361,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
 
           {/* Videos Section (Tavvy Shorts & External) */}
           {cardData.videos && cardData.videos.length > 0 && (
-            <div style={{ width: '100%', maxWidth: '360px', marginTop: 16 }}>
+            <div data-edit="media" style={{ width: '100%', maxWidth: '360px', marginTop: 16 }}>
               {cardData.videos.map((video, index) => {
                 if (video.type === 'tavvy_short') {
                   const hasThumbnail = !!video.thumbnail_url;
@@ -3636,10 +3488,11 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
 
           {/* Links Section */}
           {hasLinks && (
-            <div style={styles.linksSection}>
+            <div data-edit="links" style={{ ...styles.linksSection, padding: sidePadding, boxSizing: 'border-box' }}>
               {cardData.links.map((link, index) => {
                 // Ensure URL has protocol prefix for proper linking
                 let href = link.url;
+                const shown = presentCardLink(link.title, link.url);
                 if (href && !href.startsWith('http://') && !href.startsWith('https://') && !href.startsWith('tel:') && !href.startsWith('mailto:')) {
                   href = 'https://' + href;
                 }
@@ -3650,46 +3503,12 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                     target="_blank"
                     rel="noopener noreferrer"
                     className="link-btn"
-                    style={{
-                      ...styles.linkButton,
-                      background: templateStyles.buttonBg,
-                      borderColor: templateStyles.buttonBorder,
-                      animationDelay: `${index * 0.05}s`,
-                      ...(templateLayout === 'blogger' ? {
-                        background: `${templateStyles.accentColor}15`,
-                        borderColor: `${templateStyles.accentColor}30`,
-                        borderRadius: '16px',
-                        textTransform: 'uppercase' as const,
-                        letterSpacing: '1px',
-                        fontSize: '12px',
-                      } : {}),
-                      ...(templateLayout === 'business-card' ? {
-                        background: cardData.buttonColor || '#f8f9fa',
-                        borderColor: cardData.buttonColor ? `${cardData.buttonColor}40` : '#e5e7eb',
-                        borderRadius: '12px',
-                      } : {}),
-                      ...(templateLayout === 'pro-card' || templateLayout === 'cover-card' ? {
-                        background: cardData.buttonColor || '#f8f9fa',
-                        borderColor: cardData.buttonColor ? `${cardData.buttonColor}40` : '#e8e8e8',
-                        borderRadius: '12px',
-                      } : {}),
-                    }}
+                    style={{ ...linkRowStyle, animationDelay: `${index * 0.05}s` }}
                     onClick={() => handleLinkClick(link)}
                   >
-                    <div style={{...styles.linkIconContainer, 
-                      background: templateLayout === 'business-card' || templateLayout === 'pro-card' || templateLayout === 'cover-card' || templateLayout === 'biz-traditional' || templateLayout === 'biz-modern' || templateLayout === 'biz-minimalist' ? `${templateStyles.accentColor}15` : templateLayout === 'blogger' ? `${templateStyles.accentColor}20` : bgIsActuallyLight ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.15)', 
-                      color: templateLayout === 'business-card' || templateLayout === 'pro-card' || templateLayout === 'cover-card' ? templateStyles.accentColor : templateLayout === 'blogger' ? templateStyles.accentColor : templateStyles.textColor
-                    }}>
-                      {link.icon === 'website' || link.icon === 'link' ? (
-                        <GlobeIcon />
-                      ) : (
-                        <LinkIcon />
-                      )}
-                    </div>
-                    <span style={{...styles.linkButtonText, color: (templateLayout === 'business-card' || templateLayout === 'pro-card' || templateLayout === 'cover-card') ? readableOnSolid('#1a1a2e', cardData.buttonColor || '#f8f9fa', 4.5) : templateLayout === 'blogger' ? secondaryText : readableOnSolid(templateStyles.textColor, socialButtonBackground, 4.5)}}>{link.title}</span>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={templateLayout === 'pro-card' || templateLayout === 'cover-card' || templateLayout === 'biz-traditional' || templateLayout === 'biz-modern' || templateLayout === 'biz-minimalist' || bgIsActuallyLight ? 'rgba(0,0,0,0.3)' : 'rgba(255,255,255,0.5)'} strokeWidth="2">
-                      <polyline points="9 18 15 12 9 6"/>
-                    </svg>
+                    <div style={{ ...styles.linkIconContainer, ...linkIconTint }}>{shown.emoji ? <span style={{ fontSize: 19, lineHeight: 1 }} aria-hidden="true">{shown.emoji}</span> : <CardIcon name={shown.icon} />}</div>
+                    <span style={{ ...styles.linkButtonText, color: linkTextColor }}>{shown.title}</span>
+                    {linkChevron}
                   </a>
                 );
               })}
@@ -3698,25 +3517,20 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
 
           {/* Review Links — rendered as regular link rows */}
           {hasReviewLinks && (
-            <div style={styles.linksSection}>
+            <div style={{ ...styles.linksSection, padding: sidePadding, boxSizing: 'border-box' }}>
               {cardData.reviewGoogleUrl && (
                 <a
                   href={cardData.reviewGoogleUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="link-btn"
-                  style={{
-                    ...styles.linkButton,
-                    background: templateStyles.buttonBg,
-                    borderColor: templateStyles.buttonBorder,
-                    opacity: 1,
-                  }}
+                  style={{ ...linkRowStyle, animation: 'none', opacity: 1 }}
                 >
-                  <div style={{...styles.linkIconContainer, background: bgIsActuallyLight ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.15)', color: templateStyles.textColor}}>
+                  <div style={{ ...styles.linkIconContainer, ...linkIconTint }}>
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l3.66-2.85z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" fill="#EA4335"/></svg>
                   </div>
-                  <span style={{...styles.linkButtonText, color: templateStyles.textColor}}>Google Reviews</span>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={bgIsActuallyLight ? 'rgba(0,0,0,0.3)' : 'rgba(255,255,255,0.5)'} strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
+                  <span style={{ ...styles.linkButtonText, color: linkTextColor }}>Google Reviews</span>
+                  {linkChevron}
                 </a>
               )}
               {cardData.reviewYelpUrl && (
@@ -3725,18 +3539,13 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                   target="_blank"
                   rel="noopener noreferrer"
                   className="link-btn"
-                  style={{
-                    ...styles.linkButton,
-                    background: templateStyles.buttonBg,
-                    borderColor: templateStyles.buttonBorder,
-                    opacity: 1,
-                  }}
+                  style={{ ...linkRowStyle, animation: 'none', opacity: 1 }}
                 >
-                  <div style={{...styles.linkIconContainer, background: bgIsActuallyLight ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.15)', color: templateStyles.textColor}}>
+                  <div style={{ ...styles.linkIconContainer, ...linkIconTint }}>
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="#D32323"><path d="M20.16 12.594l-4.995 1.433c-.96.276-1.74-.8-1.176-1.63l2.905-4.308a1.072 1.072 0 011.596-.206 9.194 9.194 0 012.364 3.2 1.073 1.073 0 01-.694 1.511zm-3.005 5.69a9.157 9.157 0 01-2.677 2.87 1.073 1.073 0 01-1.592-.35l-2.453-4.578c-.477-.89.474-1.834 1.438-1.427l4.995 2.108c.76.32.88 1.27.289 1.377zm-8.89-1.032l1.59-4.88c.31-.95-.73-1.74-1.57-1.192L3.68 14.2a1.073 1.073 0 00-.12 1.606 9.2 9.2 0 003.33 2.206 1.073 1.073 0 001.375-.76zM7.15 7.088a9.2 9.2 0 010-3.96 1.073 1.073 0 011.378-.756l4.882 1.59c.95.31.95 1.63 0 1.94L8.528 7.492a1.073 1.073 0 01-1.378-.404zm4.1-5.835a1.073 1.073 0 011.592-.35 9.2 9.2 0 012.677 2.87c.591.107.471 1.057-.289 1.377l-4.995 2.108c-.964.407-1.915-.537-1.438-1.427l2.453-4.578z"/></svg>
                   </div>
-                  <span style={{...styles.linkButtonText, color: templateStyles.textColor}}>Yelp Reviews</span>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={bgIsActuallyLight ? 'rgba(0,0,0,0.3)' : 'rgba(255,255,255,0.5)'} strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
+                  <span style={{ ...styles.linkButtonText, color: linkTextColor }}>Yelp Reviews</span>
+                  {linkChevron}
                 </a>
               )}
               {cardData.reviewTripadvisorUrl && (
@@ -3745,18 +3554,13 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                   target="_blank"
                   rel="noopener noreferrer"
                   className="link-btn"
-                  style={{
-                    ...styles.linkButton,
-                    background: templateStyles.buttonBg,
-                    borderColor: templateStyles.buttonBorder,
-                    opacity: 1,
-                  }}
+                  style={{ ...linkRowStyle, animation: 'none', opacity: 1 }}
                 >
-                  <div style={{...styles.linkIconContainer, background: bgIsActuallyLight ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.15)', color: templateStyles.textColor}}>
+                  <div style={{ ...styles.linkIconContainer, ...linkIconTint }}>
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="#34E0A1"><path d="M12.006 4.295c-2.67 0-5.338.784-7.645 2.353H0l1.963 2.135a5.997 5.997 0 004.04 10.43 5.976 5.976 0 004.075-1.6L12 19.625l1.922-2.012a5.976 5.976 0 004.075 1.6 5.997 5.997 0 004.04-10.43L24 6.648h-4.35a13.573 13.573 0 00-7.644-2.353zM6.003 17.213a3.997 3.997 0 110-7.994 3.997 3.997 0 010 7.994zm11.994 0a3.997 3.997 0 110-7.994 3.997 3.997 0 010 7.994zM6.003 11.219a2.0 2.0 0 100 4.0 2.0 2.0 0 000-4.0zm11.994 0a2.0 2.0 0 100 4.0 2.0 2.0 0 000-4.0z"/></svg>
                   </div>
-                  <span style={{...styles.linkButtonText, color: templateStyles.textColor}}>TripAdvisor Reviews</span>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={bgIsActuallyLight ? 'rgba(0,0,0,0.3)' : 'rgba(255,255,255,0.5)'} strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
+                  <span style={{ ...styles.linkButtonText, color: linkTextColor }}>TripAdvisor Reviews</span>
+                  {linkChevron}
                 </a>
               )}
               {cardData.reviewFacebookUrl && (
@@ -3765,18 +3569,13 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                   target="_blank"
                   rel="noopener noreferrer"
                   className="link-btn"
-                  style={{
-                    ...styles.linkButton,
-                    background: templateStyles.buttonBg,
-                    borderColor: templateStyles.buttonBorder,
-                    opacity: 1,
-                  }}
+                  style={{ ...linkRowStyle, animation: 'none', opacity: 1 }}
                 >
-                  <div style={{...styles.linkIconContainer, background: bgIsActuallyLight ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.15)', color: templateStyles.textColor}}>
+                  <div style={{ ...styles.linkIconContainer, ...linkIconTint }}>
                     <svg viewBox="0 0 24 24" width="20" height="20" fill="#1877F2"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
                   </div>
-                  <span style={{...styles.linkButtonText, color: templateStyles.textColor}}>Facebook Reviews</span>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={bgIsActuallyLight ? 'rgba(0,0,0,0.3)' : 'rgba(255,255,255,0.5)'} strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
+                  <span style={{ ...styles.linkButtonText, color: linkTextColor }}>Facebook Reviews</span>
+                  {linkChevron}
                 </a>
               )}
               {cardData.reviewBbbUrl && (
@@ -3785,18 +3584,13 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                   target="_blank"
                   rel="noopener noreferrer"
                   className="link-btn"
-                  style={{
-                    ...styles.linkButton,
-                    background: templateStyles.buttonBg,
-                    borderColor: templateStyles.buttonBorder,
-                    opacity: 1,
-                  }}
+                  style={{ ...linkRowStyle, animation: 'none', opacity: 1 }}
                 >
-                  <div style={{...styles.linkIconContainer, background: bgIsActuallyLight ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.15)', color: templateStyles.textColor}}>
+                  <div style={{ ...styles.linkIconContainer, ...linkIconTint }}>
                     <svg width="20" height="20" viewBox="0 0 24 24" fill={socialIconColor}><path d="M3.5 3h5.914c1.398 0 2.513.362 3.344 1.087.831.725 1.247 1.687 1.247 2.888 0 .9-.225 1.65-.675 2.25-.45.6-1.05 1.012-1.8 1.237v.05c.975.175 1.725.6 2.25 1.275.525.675.787 1.5.787 2.475 0 1.35-.462 2.4-1.387 3.15-.925.75-2.175 1.125-3.75 1.125H3.5V3zm3 4.5h2.5c.55 0 .987-.15 1.312-.45.325-.3.488-.7.488-1.2 0-.5-.163-.887-.488-1.162-.325-.275-.762-.413-1.312-.413H6.5v3.225zm0 5h2.75c.6 0 1.075-.162 1.425-.487.35-.325.525-.775.525-1.35 0-.575-.175-1.025-.525-1.35-.35-.325-.825-.488-1.425-.488H6.5V12.5zM16 3h5c1.35 0 2.4.362 3.15 1.087.75.725 1.125 1.7 1.125 2.925 0 .9-.225 1.65-.675 2.25-.45.6-1.05 1.012-1.8 1.237v.05c.975.175 1.725.6 2.25 1.275.525.675.787 1.5.787 2.475 0 1.35-.462 2.4-1.387 3.15-.925.75-2.175 1.125-3.75 1.125H16V3zm3 4.5h2c.55 0 .987-.15 1.312-.45.325-.3.488-.7.488-1.2 0-.5-.163-.887-.488-1.162-.325-.275-.762-.413-1.312-.413H19v3.225zm0 5h2.25c.6 0 1.075-.162 1.425-.487.35-.325.525-.775.525-1.35 0-.575-.175-1.025-.525-1.35-.35-.325-.825-.488-1.425-.488H19V12.5z"/></svg>
                   </div>
-                  <span style={{...styles.linkButtonText, color: templateStyles.textColor}}>BBB</span>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={bgIsActuallyLight ? 'rgba(0,0,0,0.3)' : 'rgba(255,255,255,0.5)'} strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
+                  <span style={{ ...styles.linkButtonText, color: linkTextColor }}>BBB</span>
+                  {linkChevron}
                 </a>
               )}
             </div>
@@ -3840,68 +3634,17 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                 hideHeader={isNonClassicCivic && !isFlagCivic}
               />
             )}
-            {/* ═══ MESSAGE BUTTON ═══ */}
-            <div style={{ width: '100%', marginTop: isNonClassicCivic ? 0 : 16, padding: isNonClassicCivic ? '16px 20px' : '0 20px' }}>
-              <ECardMessageButton
-                previewOnly={previewOnly}
-                cardId={cardData.id}
-                cardSlug={cardData.slug}
-                cardOwnerName={cardData.fullName}
-                accentColor={activeColorScheme?.primary || templateStyles.accentColor}
-              />
-            </div>
+            {isCivicCard && <div style={{ width: '100%', padding: isNonClassicCivic && !isFlagCivic ? '20px 24px 0' : '20px 0 0', boxSizing: 'border-box' }}>{cardActions}</div>}
 
             {/* ═══ CARD FOOTER ═══ */}
           <div style={{ width: '100%', marginTop: isNonClassicCivic ? 12 : 20, padding: isNonClassicCivic ? '0 20px 16px' : '0', display: 'flex', flexDirection: 'column' as const, alignItems: 'center', gap: 12 }}>
 
-            {/* Action Icons — Save, Share, Apple Wallet, Google Wallet */}
-            <div style={{ display: 'flex', justifyContent: 'center', gap: 16, width: '100%', padding: '4px 0' }}>
-              <button onClick={handleSaveContact} title="Save Contact" style={{
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                width: 52, height: 52, borderRadius: 14,
-                background: templateLayout === 'pro-card' || templateLayout === 'cover-card' || templateLayout === 'biz-traditional' || templateLayout === 'biz-modern' || templateLayout === 'biz-minimalist' || bgIsActuallyLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.12)',
-                border: `1px solid ${templateLayout === 'pro-card' || templateLayout === 'cover-card' || templateLayout === 'biz-traditional' || templateLayout === 'biz-modern' || templateLayout === 'biz-minimalist' || bgIsActuallyLight ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.15)'}`,
-                cursor: 'pointer', padding: 0,
-              }}>
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={templateLayout === 'pro-card' || templateLayout === 'cover-card' || templateLayout === 'biz-traditional' || templateLayout === 'biz-modern' || templateLayout === 'biz-minimalist' || bgIsActuallyLight ? '#1a1a2e' : '#ffffff'} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
-                  <circle cx="9" cy="7" r="4"/>
-                  <line x1="19" y1="8" x2="19" y2="14"/>
-                  <line x1="22" y1="11" x2="16" y2="11"/>
-                </svg>
-              </button>
-              <button onClick={handleShare} title="Share" style={{
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                width: 52, height: 52, borderRadius: 14,
-                background: templateLayout === 'pro-card' || templateLayout === 'cover-card' || templateLayout === 'biz-traditional' || templateLayout === 'biz-modern' || templateLayout === 'biz-minimalist' || bgIsActuallyLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.12)',
-                border: `1px solid ${templateLayout === 'pro-card' || templateLayout === 'cover-card' || templateLayout === 'biz-traditional' || templateLayout === 'biz-modern' || templateLayout === 'biz-minimalist' || bgIsActuallyLight ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.15)'}`,
-                cursor: 'pointer', padding: 0,
-              }}>
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={templateLayout === 'pro-card' || templateLayout === 'cover-card' || templateLayout === 'biz-traditional' || templateLayout === 'biz-modern' || templateLayout === 'biz-minimalist' || bgIsActuallyLight ? '#1a1a2e' : '#ffffff'} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="22" y1="2" x2="11" y2="13"/>
-                  <polygon points="22 2 15 22 11 13 2 9 22 2"/>
-                </svg>
-              </button>
-              <button onClick={handleAppleWallet} title="Apple Wallet" style={{
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                width: 52, height: 52, borderRadius: 14,
-                background: 'transparent',
-                border: 'none',
-                cursor: 'pointer', padding: 0,
-                overflow: 'hidden',
-              }}>
-                <img src="/apple-wallet-icon.png" alt="Apple Wallet" style={{ width: 52, height: 52, borderRadius: 14, objectFit: 'cover' }} />
-              </button>
-              <button onClick={handleGoogleWallet} title="Google Wallet" style={{
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                width: 52, height: 52, borderRadius: 14,
-                background: 'transparent',
-                border: 'none',
-                cursor: 'pointer', padding: 0,
-                overflow: 'hidden',
-              }}>
-                <img src="/google-wallet-icon.png" alt="Google Wallet" style={{ width: 52, height: 52, borderRadius: 14, objectFit: 'cover' }} />
-              </button>
+            <div style={{ display: 'flex', justifyContent: 'center', gap: 28, width: '100%', padding: '4px 0' }}>
+              {([['Apple Wallet', '/apple-wallet-icon.png', handleAppleWallet], ['Google Wallet', '/google-wallet-icon.png', handleGoogleWallet]] as const).map(([label, src, onClick]) => (
+                <button key={label} type="button" onClick={onClick} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7, padding: 0, border: 0, background: 'none', cursor: 'pointer', font: 'inherit', fontSize: 12, fontWeight: 500, color: isLightFooterBg ? 'rgba(17,24,39,.68)' : 'rgba(255,255,255,.8)' }}>
+                  <img src={src} alt="" style={{ width: 48, height: 48, borderRadius: 13, objectFit: 'cover' }} />{label}
+                </button>
+              ))}
             </div>
 
             {/* Pro Realtor: Company Footer Bar */}
@@ -3936,6 +3679,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
               }}>Create your free digital card</a>
             </div>
             )}
+            {!previewOnly && <div style={{ width: '100%', maxWidth: 400 }}><ContentSafetyActions kind="ecard" contentId={cardData.id} quietColor={isLightFooterBg ? 'rgba(17,24,39,.55)' : 'rgba(255,255,255,.65)'}/></div>}
           </div>
           </div>{/* Close FLAG TEMPLATE white bottom section wrapper */}
         </div>
@@ -4216,7 +3960,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                   textTransform: 'uppercase' as const, letterSpacing: 0.5,
                   boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
                 }}>
-                  ★ Popular
+                  Popular
                 </div>
               )}
             </div>
@@ -4524,9 +4268,9 @@ const styles: { [key: string]: React.CSSProperties } = {
     marginBottom: '20px',
   },
   featuredSocialButton: {
-    width: '48px',
-    height: '48px',
-    borderRadius: '24px',
+    width: '46px',
+    height: '46px',
+    borderRadius: '23px',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',

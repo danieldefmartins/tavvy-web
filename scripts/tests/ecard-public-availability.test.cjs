@@ -9,7 +9,7 @@ function load(file, dependencies = {}) {
   const source = fs.readFileSync(path.join(root, file), 'utf8');
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   const module = { exports: {} };
-  vm.runInNewContext(compiled, { module, exports: module.exports, AbortSignal, process: {env: {NEXT_PUBLIC_SUPABASE_URL:'https://fixture.invalid', NEXT_PUBLIC_SUPABASE_ANON_KEY:'public-fixture'}}, console: {log(){},error(){}}, require(name) { if (name in dependencies) return dependencies[name]; if(name==='react/jsx-runtime') return require(name); throw new Error('Unexpected dependency '+name); } });
+  vm.runInNewContext(compiled, { module, exports: module.exports, AbortSignal, process: {env: {NEXT_PUBLIC_SUPABASE_URL:'https://fixture.invalid', NEXT_PUBLIC_SUPABASE_ANON_KEY:'public-fixture'}}, console: {log(){},error(){}}, require(name) { if (name in dependencies) return dependencies[name]; if(name==='react/jsx-runtime') return require(name); if(/lib\/ecard\/(linkPersistence)$/.test(name)) return {fetchCardLinks:async()=>[],loadCardLinks:async()=>[]}; throw new Error('Unexpected dependency '+name); } });
   return module.exports;
 }
 const api = load('lib/ecard/publicLookup.ts');

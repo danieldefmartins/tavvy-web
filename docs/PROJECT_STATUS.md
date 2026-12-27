@@ -518,3 +518,25 @@ markers, 4 locale keys) with application TypeScript and 16 focused unit tests pa
 it is not in any binary. Release target: Tavvy.com from `release/verified-web-20260921`;
 confirm the deployment before calling it released. No live device or production
 write was used.
+
+## 2026-12-26: simpler eCards (create, edit, share) and one card design system
+
+- Creating: three short steps (design, who, how to reach you), prefilled from the account,
+  with the real card building underneath. Nothing is public until Publish.
+- Editing: the live card is the editor. Tapping a part opens only that part; four groups
+  (Details, Links, Look, More) reach everything else. All earlier sections remain. A pasted
+  link sets its own type and title. Company now has a field.
+- Sharing: one sheet (QR, share, copy, text, WhatsApp, email, save QR) in My eCards and the
+  editor. My eCards shows Share, Edit and More instead of a right-click menu.
+- Public cards: one main button (Save contact), each network once, one icon per link,
+  readable button colours on all 123 palettes. Saved content, prices and plan rules unchanged.
+- Fixed: a taken or non-Latin name could block or blank a new card's address; a failed card
+  list looked like an empty account; a recovered save kept its old error.
+
+Checks: TypeScript, production build, eCard unit tests, and `ecard-studio.e2e.cjs` (create,
+tap to edit, save failure, publish, share, plan rules) with mocked data; 27 public cards
+rendered at 390 px without overflow. The frozen-markup hash fixtures were replaced by
+content and contrast checks because the design changed on purpose. Still written for the old
+screens and needing an update: `ecard-creation-locale`, `ecard-free-offer`,
+`ecard-phone-preview`, `ecard-pro-extras`, `ecard-template-chooser` e2e files.
+No production card was written. The iPhone app does not have these changes yet.

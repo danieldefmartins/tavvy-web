@@ -7,6 +7,9 @@ import { useReleaseCopy } from '../../../../hooks/useReleaseCopy';
 import React, { useState, useRef, useEffect } from 'react';
 import { IoChevronDown } from 'react-icons/io5';
 
+/** Inside an editing sheet the sheet already names the section, so only the fields are shown. */
+export const SectionFieldsOnly = React.createContext(false);
+
 interface EditorSectionProps {
   id: string;
   title: string;
@@ -25,11 +28,14 @@ export default function EditorSection({
   isDark = false,
 }: EditorSectionProps) {
   const copy = useReleaseCopy();
+  const fieldsOnly = React.useContext(SectionFieldsOnly);
   const [isOpen, setIsOpen] = useState(defaultOpen);
   const contentRef = useRef<HTMLDivElement>(null);
 
   const textPrimary = isDark ? '#FFFFFF' : '#111111';
   const border = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)';
+
+  if (fieldsOnly) return <div id={`section-${id}`} style={{ padding: '4px 20px 24px' }}>{children}</div>;
 
   return (
     <section id={`section-${id}`} style={{ borderBottom: `1px solid ${border}` }}>

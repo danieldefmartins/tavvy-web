@@ -4,6 +4,7 @@ import { useRouter } from 'next/router';
 import type { CardData, LinkItem } from '../../lib/ecard';
 import { mapPublicCard } from '../../lib/ecard/publicCardMapping';
 import { createECardPreviewMessage, ECARD_PREVIEW_READY } from '../../lib/ecard/previewBridge';
+import { readEditMessage, type EditPart } from '../../lib/ecard/editTarget';
 import { useReleaseCopy } from '../../hooks/useReleaseCopy';
 import PublicCardView from './PublicCardView';
 
@@ -23,7 +24,8 @@ export function CardPreviewContent({ card, links }: { card: CardData; links: Lin
   </div>;
 }
 
-export default function CardPreview({ card, links, maxHeight }: { card: CardData; links: LinkItem[]; maxHeight?: number }) {
+/** onEdit makes the card itself the editor: tapping a part reports which part it is. */
+export default function CardPreview({ card, links, maxHeight, caption = true, onEdit }: { card: CardData; links: LinkItem[]; maxHeight?: number; caption?: boolean; onEdit?: (part: EditPart) => void }) {
   const copy = useReleaseCopy();
   const { locale, defaultLocale } = useRouter();
   const frame = useRef<HTMLIFrameElement>(null), screen = useRef<HTMLDivElement>(null);
@@ -31,12 +33,22 @@ export default function CardPreview({ card, links, maxHeight }: { card: CardData
   const payload = useMemo(() => {
     try { return createECardPreviewMessage(card, links); } catch { return null; }
   }, [card, links]);
-  const source = `${locale && locale !== defaultLocale ? `/${locale}` : ''}/app/ecard/studio-preview`;
+  const source = `${locale && locale !== defaultLocale ? `/${locale}` : ''}/app/ecard/studio-preview${onEdit ? '?edit=1' : ''}`;
   const send = useCallback(() => {
     if (payload) frame.current?.contentWindow?.postMessage(payload, window.location.origin);
   }, [payload]);
 
   const sendLatest = useRef(send); sendLatest.current = send;
+  const edit = useRef(onEdit); edit.current = onEdit;
+  useEffect(() => {
+    const receive = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin || event.source !== frame.current?.contentWindow) return;
+      const part = readEditMessage(event.data);
+      if (part) edit.current?.(part);
+    };
+    window.addEventListener('message', receive);
+    return () => window.removeEventListener('message', receive);
+  }, []);
   useEffect(() => {
     const element = screen.current;
     if (!element) return;
@@ -70,7 +82,7 @@ export default function CardPreview({ card, links, maxHeight }: { card: CardData
         </div>}
       </div>
     </div>
-    <figcaption><strong>{copy('Phone preview')} · 9:16</strong><span>{copy('Scroll inside to see the full card')}</span></figcaption>
+    {caption && <figcaption><strong>{copy('Phone preview')} · 9:16</strong><span>{copy('Scroll inside to see the full card')}</span></figcaption>}
     <style jsx>{`
       .phone-preview{width:100%;max-width:min(376px,calc(max(360px,100dvh - 290px)*9/16 + 18px));margin:0 auto;color:var(--studio-muted,#64748b)}
       .phone-shell{padding:8px;background:#16181e;border:1px solid #555963;border-radius:36px;box-shadow:0 14px 36px #0002,0 2px 7px #0003;box-sizing:border-box}

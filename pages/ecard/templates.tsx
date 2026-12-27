@@ -22,7 +22,7 @@ export default function TemplatesPage() {
         <div className="section-heading"><div><h2>{template.name}</h2><p>{copy(template.description)}</p></div><span className="plan">{copy(template.isPremium ? 'Pro design' : 'Free design')}</span></div>
         <div className="palette-row" aria-label={copy('{{name}} color options').replace('{{name}}',template.name)} tabIndex={0}>{template.colorSchemes.map(scheme => {
           const pro = template.isPremium || !scheme.isFree;
-          return <article key={scheme.id} data-catalog-scheme={scheme.id}><TemplateExamplePreview template={template} schemeId={scheme.id}/><div className="scheme-name"><strong>{scheme.name}</strong><span>{pro ? 'Pro' : copy('Free')}</span></div><Link href={templateSelectionPath(template.id, scheme.id)} className="use-design" aria-label={`${copy('Use {{name}}, {{scheme}}').replace('{{name}}',template.name).replace('{{scheme}}',scheme.name)}${pro ? ' · Pro' : ''}`}>{copy('Use design')} <span aria-hidden="true">→</span></Link></article>;
+          return <article key={scheme.id} data-catalog-scheme={scheme.id}><TemplateExamplePreview template={template} schemeId={scheme.id} caption={false}/><div className="scheme-name"><strong>{scheme.name}</strong><span>{pro ? 'Pro' : copy('Free')}</span></div><Link href={templateSelectionPath(template.id, scheme.id)} className="use-design" aria-label={`${copy('Use {{name}}, {{scheme}}').replace('{{name}}',template.name).replace('{{scheme}}',scheme.name)}${pro ? ' · Pro' : ''}`}>{copy('Use design')} <span aria-hidden="true">→</span></Link></article>;
         })}</div>
       </section>)}
       <footer><h2>{copy('Your next introduction starts here.')}</h2><Link href="/app/ecard/new" className="action">{copy('Choose your design')}</Link></footer>

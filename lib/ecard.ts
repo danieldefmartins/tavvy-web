@@ -1,3 +1,4 @@
+import { randomSuffix, slugBase, slugWithSuffix } from './ecard/slug';
 import { readECardLinks, replaceECardLinks } from './ecard/linkPersistence';
 /**
  * eCard Library - Data fetching and management functions
@@ -248,7 +249,7 @@ export const PHOTO_SIZES = [
 /**
  * Get all cards for a user
  */
-export async function getUserCards(userId: string): Promise<CardData[]> {
+export async function getUserCards(userId: string, options: { throwOnError?: boolean } = {}): Promise<CardData[]> {
   const { data, error } = await supabase
     .from('digital_cards')
     .select('*')
@@ -257,6 +258,7 @@ export async function getUserCards(userId: string): Promise<CardData[]> {
 
   if (error) {
     console.error('Error fetching cards:', error);
+    if (options.throwOnError) throw new Error('Cards could not load.');
     return [];
   }
 
@@ -312,18 +314,18 @@ export async function getCardLinks(cardId: string, options: { includeInactive?: 
  * Create a new card
  */
 export async function createCard(cardData: Partial<CardData>): Promise<CardData | null> {
-  const { data, error } = await supabase
-    .from('digital_cards')
-    .insert(cardData)
-    .select()
-    .single();
-
-  if (error) {
-    console.error('Error creating card:', error);
-    return null;
+  const base = cardData.slug || '';
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const { data, error } = await supabase
+      .from('digital_cards')
+      .insert(attempt ? { ...cardData, slug: slugWithSuffix(base, randomSuffix()) } : cardData)
+      .select()
+      .single();
+    if (!error) return data;
+    // Someone already has this address: give the new card its own instead of failing.
+    if (error.code !== '23505' || !base) { console.error('Error creating card:', error); return null; }
   }
-
-  return data;
+  return null;
 }
 
 /**
@@ -462,16 +464,10 @@ export async function checkSlugAvailability(slug: string, currentCardId?: string
  * to avoid collisions with app routes and protected names.
  */
 export function generateSlug(name: string): string {
-  let slug = name
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, '')
-    .replace(/\s+/g, '')
-    .substring(0, 30);
-
-  if (isReservedUsername(slug)) {
-    const suffix = Math.random().toString(36).substring(2, 6);
-    slug = `${slug}${suffix}`.substring(0, 30);
-  }
+  const slug = slugBase(name);
+  // Names written without Latin letters still get a working address.
+  if (slug.length < 2) return slugWithSuffix(slug || 'card', randomSuffix());
+  if (isReservedUsername(slug)) return slugWithSuffix(slug, randomSuffix());
 
   return slug;
 }

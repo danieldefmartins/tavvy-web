@@ -2,6 +2,7 @@
  * ContactSection -- Email, phone, website, location, address, and contact visibility toggle.
  */
 
+import { useReleaseCopy } from '../../../../hooks/useReleaseCopy';
 import React, { useState } from 'react';
 import { IoCall, IoChevronDown } from 'react-icons/io5';
 import { useEditor } from '../../../../lib/ecard/EditorContext';
@@ -14,6 +15,7 @@ interface ContactSectionProps {
 }
 
 export default function ContactSection({ isDark, isPro }: ContactSectionProps) {
+  const copy = useReleaseCopy();
   const { state, dispatch } = useEditor();
   const card = state.card;
   const [addressOpen, setAddressOpen] = useState(false);
@@ -50,7 +52,7 @@ export default function ContactSection({ isDark, isPro }: ContactSectionProps) {
         }}
       >
         <span style={{ fontSize: 14, fontWeight: 500, color: textPrimary }}>
-          Show contact info on card
+          {copy('Show contact info on card')}
         </span>
         <button
           onClick={() => handleFieldChange('show_contact_info', !card.show_contact_info)}
@@ -154,7 +156,7 @@ export default function ContactSection({ isDark, isPro }: ContactSectionProps) {
           }}
         >
           <span style={{ flex: 1, fontSize: 13, fontWeight: 500, color: labelColor, textAlign: 'left' }}>
-            Full Address (optional)
+            {copy('Full Address (optional)')}
           </span>
           <IoChevronDown
             size={14}

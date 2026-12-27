@@ -8,7 +8,7 @@ import { blockContentAuthor, reportContent, CONTENT_BLOCK_SCOPE, ContentKind, Co
 export const CONTENT_SAFETY_CHANGED = 'tavvy-content-safety-changed';
 export function notifyContentSafetyChanged() { window.dispatchEvent(new Event(CONTENT_SAFETY_CHANGED)); }
 const reasons: [ContentReportReason, string][] = [['spam','Spam'],['fake','Fake experience'],['offensive','Offensive content'],['harassment','Harassment'],['sexual','Sexual content'],['violent','Violence'],['wrong_place','Wrong place'],['conflict_of_interest','Conflict of interest'],['other','Other']];
-export default function ContentSafetyActions({ kind, contentId, onChanged, compact = false }: { kind: ContentKind; contentId: string; onChanged?: () => void; compact?: boolean }) {
+export default function ContentSafetyActions({ kind, contentId, onChanged, compact = false, quietColor }: { kind: ContentKind; contentId: string; onChanged?: () => void; compact?: boolean; /** Plain text link in this color, for eCards. */ quietColor?: string }) {
  const { user } = useAuth(); const router = useRouter(); const {theme} = useThemeContext(); const copy = useReleaseCopy();
  const [mode,setMode] = useState<'closed'|'menu'|'report'|'block'>('closed');
  const [reason,setReason] = useState<ContentReportReason>('spam'); const [busy,setBusy] = useState(false); const [message,setMessage] = useState(''); const [error,setError] = useState('');
@@ -26,7 +26,7 @@ export default function ContentSafetyActions({ kind, contentId, onChanged, compa
   finally{setBusy(false);}
  }
  return <div className={compact?'safety compact':'safety'} onClick={event=>event.stopPropagation()}>
-  <button type="button" className="trigger" aria-expanded={mode!=='closed'} onClick={()=>setMode(mode==='closed'?'menu':'closed')} disabled={busy}>{copy('Report or block')}</button>
+  <button type="button" className="trigger" style={quietColor?{background:'none',border:0,color:quietColor,fontSize:12,display:'block',margin:'0 auto',textDecoration:'underline',textUnderlineOffset:3}:undefined} aria-expanded={mode!=='closed'} onClick={()=>setMode(mode==='closed'?'menu':'closed')} disabled={busy}>{copy('Report or block')}</button>
   {mode==='menu'&&<div className="options"><button type="button" onClick={()=>choose('report')}>{copy('Report content')}</button><button type="button" onClick={()=>choose('block')}>{copy('Block author')}</button></div>}
   {mode==='report'&&<div className="panel"><label>{copy('Report reason')}<select value={reason} disabled={busy} onChange={e=>setReason(e.target.value as ContentReportReason)}>{reasons.map(([value,label])=><option key={value} value={value}>{copy(label)}</option>)}</select></label><p>{copy('Reports are reviewed by Tavvy. Reporting does not automatically remove content.')}</p><button type="button" disabled={busy} onClick={submit}>{copy(busy?'Sending…':'Send report')}</button><button type="button" disabled={busy} onClick={()=>setMode('closed')}>{copy('Cancel')}</button></div>}
   {mode==='block'&&<div className="panel"><p>{copy(CONTENT_BLOCK_SCOPE)}</p><p>{copy('You can unblock authors in Settings.')}</p><button type="button" disabled={busy} onClick={submit}>{copy(busy?'Blocking…':'Confirm block')}</button><button type="button" disabled={busy} onClick={()=>setMode('closed')}>{copy('Cancel')}</button></div>}

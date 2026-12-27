@@ -9,7 +9,8 @@ export function safePreviewUrl(value: unknown, media = false): string {
   if (!text || /[\u0000-\u001f]/.test(text)) return '';
   if (/^https?:\/\//i.test(text)) { try { const url = new URL(text); return url.username || url.password ? '' : text; } catch { return ''; } }
   if (!media && /^(mailto:|tel:)/i.test(text)) return text;
-  if (media) return '';
+  // A photo chosen on this device, before it uploads. Pictures only, never a link.
+  if (media) return /^blob:https?:\/\//i.test(text) ? text : '';
   return unsafeScheme.test(text) || text.startsWith('//') ? '' : text;
 }
 function clean(value: any, key = '', depth = 0): any {

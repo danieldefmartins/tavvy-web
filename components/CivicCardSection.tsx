@@ -603,9 +603,9 @@ const CivicCardSection: React.FC<CivicCardSectionProps> = ({
               fontFamily: 'inherit',
             }}
           >
-            {tab === 'proposals' && `📋 ${t('civic.proposals')}${proposals.length > 0 ? ` (${proposals.length})` : ''}`}
-            {tab === 'questions' && `❓ ${t('civic.qna')}${questions.length > 0 ? ` (${questions.length})` : ''}`}
-            {tab === 'commitments' && `🎯 ${t('civic.goals')}${commitments.length > 0 ? ` (${commitments.length})` : ''}`}
+            {tab === 'proposals' && `${t('civic.proposals')}${proposals.length > 0 ? ` (${proposals.length})` : ''}`}
+            {tab === 'questions' && `${t('civic.qna')}${questions.length > 0 ? ` (${questions.length})` : ''}`}
+            {tab === 'commitments' && `${t('civic.goals')}${commitments.length > 0 ? ` (${commitments.length})` : ''}`}
           </button>
         ))}
       </div>

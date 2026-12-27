@@ -2,6 +2,7 @@
  * SocialSection -- Featured social icons (max 4) with URL input for each.
  */
 
+import { useReleaseCopy } from '../../../../hooks/useReleaseCopy';
 import React, { useState } from 'react';
 import { IoShareSocial, IoClose, IoAdd } from 'react-icons/io5';
 import { useEditor } from '../../../../lib/ecard/EditorContext';
@@ -17,6 +18,7 @@ interface SocialSectionProps {
 const MAX_FEATURED = 4;
 
 export default function SocialSection({ isDark, isPro }: SocialSectionProps) {
+  const copy = useReleaseCopy();
   const { state, dispatch } = useEditor();
   const card = state.card;
   const featuredSocials = card.featured_socials || [];
@@ -69,7 +71,7 @@ export default function SocialSection({ isDark, isPro }: SocialSectionProps) {
         }}
       >
         <span style={{ fontSize: 14, fontWeight: 500, color: textPrimary }}>
-          Show social icons on card
+          {copy('Show social icons on card')}
         </span>
         <button
           onClick={() =>
@@ -144,13 +146,16 @@ export default function SocialSection({ isDark, isPro }: SocialSectionProps) {
                   type="text"
                   value={social.url || ''}
                   onChange={(e) => handleUpdateUrl(social.platform, e.target.value)}
-                  placeholder={`${platformInfo?.name || social.platform} URL`}
+                  aria-label={platformInfo?.name || social.platform}
+                  autoCapitalize="none"
+                  placeholder={copy('Your username or link')}
                   style={{
                     flex: 1,
                     padding: '8px 10px',
                     border: `1px solid ${borderColor}`,
                     borderRadius: 8,
-                    fontSize: 13,
+                    fontSize: 16,
+                    minWidth: 0,
                     backgroundColor: inputBg,
                     color: inputColor,
                     outline: 'none',
@@ -180,7 +185,7 @@ export default function SocialSection({ isDark, isPro }: SocialSectionProps) {
       {/* Count indicator */}
       <div style={{ marginBottom: 12 }}>
         <span style={{ fontSize: 12, color: textSecondary }}>
-          {featuredSocials.length} / {MAX_FEATURED} selected
+          {copy('Up to {{count}} networks').replace('{{count}}', String(MAX_FEATURED))}
         </span>
       </div>
 
@@ -201,13 +206,14 @@ export default function SocialSection({ isDark, isPro }: SocialSectionProps) {
                 cursor: 'pointer',
                 fontSize: 13,
                 fontWeight: 500,
-                color: '#00C853',
+                color: isDark ? '#D1A1F1' : '#6C2496',
+                minHeight: 44,
                 width: '100%',
                 justifyContent: 'center',
               }}
             >
               <IoAdd size={18} />
-              Add Social
+              {copy('Add a network')}
             </button>
           ) : (
             <div>
@@ -220,7 +226,7 @@ export default function SocialSection({ isDark, isPro }: SocialSectionProps) {
                 }}
               >
                 <span style={{ fontSize: 13, fontWeight: 500, color: textSecondary }}>
-                  Choose a platform
+                  {copy('Choose a platform')}
                 </span>
                 <button
                   onClick={() => setPickerOpen(false)}

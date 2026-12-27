@@ -86,6 +86,16 @@ export default function ProfileSection({ isDark, isPro }: ProfileSectionProps) {
         maxLength={100}
       />
 
+      {/* Company */}
+      <EditorField
+        label="Company"
+        value={card.company || ''}
+        onChange={(v) => handleFieldChange('company', v)}
+        placeholder="e.g. Rivera Studio"
+        isDark={isDark}
+        maxLength={100}
+      />
+
       {/* Bio */}
       <EditorField
         label="Bio"
@@ -93,7 +103,7 @@ export default function ProfileSection({ isDark, isPro }: ProfileSectionProps) {
         onChange={(v) => handleFieldChange('bio', v)}
         placeholder="A short description about yourself..."
         multiline
-        rows={4}
+        rows={3}
         isDark={isDark}
         maxLength={500}
       />

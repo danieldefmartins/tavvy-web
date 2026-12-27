@@ -35,11 +35,12 @@ const COUNTRIES = [
 interface TypePickerProps {
   onSelect: (type: string, countryCode?: string, template?: string) => void;
   isDark: boolean;
+  countriesOnly?: boolean;
 }
 
-export default function TypePicker({ onSelect, isDark }: TypePickerProps) {
+export default function TypePicker({ onSelect, isDark, countriesOnly = false }: TypePickerProps) {
   const copy = useReleaseCopy();
-  const [showCountries, setShowCountries] = useState(false);
+  const [showCountries, setShowCountries] = useState(countriesOnly);
   const [countrySearch, setCountrySearch] = useState('');
 
   const textPrimary = isDark ? '#FFFFFF' : '#111111';
@@ -62,12 +63,12 @@ export default function TypePicker({ onSelect, isDark }: TypePickerProps) {
     return (
       <div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16 }}>
-          <button aria-label={copy('Back')} onClick={() => setShowCountries(false)} style={{ background: 'none', border: 'none', padding: 6, cursor: 'pointer', borderRadius: 8, display: 'flex' }}>
+          {!countriesOnly && <button aria-label={copy('Back')} onClick={() => setShowCountries(false)} style={{ background: 'none', border: 'none', padding: 6, cursor: 'pointer', borderRadius: 8, display: 'flex' }}>
             <IoChevronBack size={22} color={textPrimary} />
-          </button>
+          </button>}
           <div>
             <h2 style={{ fontSize: 20, fontWeight: 700, color: textPrimary, margin: 0 }}>{copy('Select your country')}</h2>
-            <p style={{ fontSize: 13, color: textSecondary, margin: '2px 0 0' }}>{copy('Choose where the politician operates')}</p>
+            <p style={{ fontSize: 13, color: textSecondary, margin: '2px 0 0' }}>{copy('Your card gets the right details for that country.')}</p>
           </div>
         </div>
 
