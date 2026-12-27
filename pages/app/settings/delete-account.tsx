@@ -1,52 +1,42 @@
+/** Delete an account for good: what goes, what stays, one tick, one button. */
 import React, { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
 import Head from 'next/head';
-import { useTranslation } from 'next-i18next';
+import { useRouter } from 'next/router';
 import { serverSideTranslations } from 'next-i18next/serverSideTranslations';
 import AppLayout from '../../../components/AppLayout';
+import StepForm from '../../../components/StepForm';
+import ToolHeader from '../../../components/ToolHeader';
 import { useAuth } from '../../../contexts/AuthContext';
-import { useThemeContext } from '../../../contexts/ThemeContext';
-import { getAccountDeletionAvailability, createDeletionViewGuard, AccountDeletionAvailability } from '../../../lib/accountDeletion';
-import { accountDeletionCopy } from '../../../lib/accountDeletionCopy';
+import { useReleaseCopy } from '../../../hooks/useReleaseCopy';
+import { AccountDeletionAvailability, createDeletionViewGuard, deleteCurrentAccount, getAccountDeletionAvailability } from '../../../lib/accountDeletion';
 
+const FACTS = ['Your reviews, saved places, photos and eCards are removed.', 'Business pages you own are turned off, not deleted, so other people’s reviews are kept.', 'Plans you paid for on tavvy.com are cancelled for you.', 'Paid through Apple? Cancel that plan in your App Store settings first. We cannot cancel it for you.'];
 export default function DeleteAccountPage() {
-  const { user, session, loading } = useAuth();
-  const { isDark } = useThemeContext();
-  const { t, i18n } = useTranslation('common');
-  const copy = accountDeletionCopy(i18n.resolvedLanguage || i18n.language);
-  const [availability, setAvailability] = useState<AccountDeletionAvailability | null>(null);
-  const guard = useRef(createDeletionViewGuard()).current;
-  guard.setSession(user?.id ?? null, session?.access_token ?? null);
+  const copy = useReleaseCopy(), router = useRouter(), { user, session, loading, signOut } = useAuth();
+  const [availability, setAvailability] = useState<AccountDeletionAvailability | null>(null), [sure, setSure] = useState(false), [busy, setBusy] = useState(false), [problem, setProblem] = useState(''), [deleted, setDeleted] = useState(false);
+  const guard = useRef(createDeletionViewGuard()).current; guard.setSession(user?.id ?? null, session?.access_token ?? null);
   useEffect(() => {
-    guard.mount();
-    const ticket = guard.begin();
-    setAvailability(null);
-    void getAccountDeletionAvailability().then(result => {
-      if (guard.current(ticket)) setAvailability(result);
-    });
+    guard.mount(); const ticket = guard.begin(); setAvailability(null); setSure(false); setProblem('');
+    void getAccountDeletionAvailability().then(result => { if (guard.current(ticket)) setAvailability(result); });
     return () => guard.dispose();
-  }, [guard, user?.id, session?.access_token]);
-  return <AppLayout><Head><title>{copy.title} | Tavvy</title><meta name="robots" content="noindex,nofollow" /></Head>
-    <main className="delete-account">
-      <Link href="/app/settings">← {copy.settings}</Link>
-      <h1>{t('auth.deleteAccount', { defaultValue: copy.title })}</h1>
-      {loading || !availability ? <p role="status">{copy.loading}</p> : <>
-        <section className="deletion-status" aria-label={copy.title} data-deletion-status={availability.status}>
-          <h2>{copy.unavailable}</h2>
-          <p>{copy.unchanged}</p>
-        </section>
-        {!user && <p>{copy.guest} <Link href="/app/login?returnUrl=%2Fapp%2Fsettings%2Fdelete-account">{copy.signIn}</Link></p>}
-      </>}
-    </main>
-    <style jsx>{`
-      .delete-account { min-height: 70vh; max-width: 640px; margin: auto; padding: 28px 20px 110px; color: ${isDark ? '#FFFFFF' : '#17013A'}; }
-      h1 { font-size: 28px; margin: 28px 0 20px; } h2 { font-size: 19px; line-height: 1.4; margin: 0 0 12px; }
-      p { line-height: 1.6; margin-bottom: 0; } .deletion-status { padding: 20px; border-radius: 16px; background: ${isDark ? '#24143B' : '#F5F1FA'}; border: 1px solid ${isDark ? '#685376' : '#CCBED7'}; }
-      .delete-account :global(a) { color: ${isDark ? '#43D8CA' : '#006B72'}; text-decoration: underline; }
-      .delete-account :global(a:focus-visible) { outline: 3px solid #00C2CB; outline-offset: 4px; }
-    `}</style>
-  </AppLayout>;
+  }, [guard, user?.id]);
+  const remove = async () => {
+    if (!sure || busy || !user) return;
+    const ticket = guard.begin(); setBusy(true); setProblem('');
+    try { await deleteCurrentAccount(); if (guard.current(ticket)) setDeleted(true); await signOut().catch(() => {}); }
+    catch (failure) { console.error('[delete account]', failure); if (guard.current(ticket)) setProblem('Your account was not fully deleted. Try again, or email support@tavvy.com.'); }
+    finally { setBusy(false); }
+  };
+  return <AppLayout><Head><title>{`${copy('Delete account')} | Tavvy`}</title><meta name="robots" content="noindex,nofollow" /></Head><ToolHeader title="Delete account" onBack={() => void router.push('/app/settings')} /><StepForm step={0} of={0} onBack={() => {}} onClose={() => {}}><section aria-label={copy('Delete account')} data-deletion-status={deleted ? 'deleted' : availability?.status || 'loading'}>
+    {deleted ? <><h1>{copy('Your account is deleted')}</h1><p className="hint">{copy('You are signed out. You can still look around Tavvy without an account.')}</p><button type="button" className="main" onClick={() => void router.push('/app')}>{copy('Go to Home')}</button></>
+      : loading ? <p role="status" className="hint">{copy('Loading…')}</p>
+      : !user ? <><h1>{copy('Delete account')}</h1><p className="hint">{copy('Sign in first, so we know which account to delete.')}</p><button type="button" className="main" onClick={() => void router.push({ pathname: '/app/login', query: { returnUrl: '/app/settings/delete-account' } })}>{copy('Sign in')}</button></>
+      : !availability ? <p role="status" className="hint">{copy('Loading…')}</p>
+      : availability.status === 'unavailable' ? <><h1>{copy('Delete account')}</h1><p className="note" role="alert">{copy('We cannot delete accounts right now. Nothing was changed. Try again later, or email support@tavvy.com.')}</p></>
+      : <><p className="kicker">{user.email}</p><h1>{copy('Delete this account for good?')}</h1><ul className="facts">{FACTS.map(fact => <li key={fact}>{copy(fact)}</li>)}</ul>
+        <button type="button" className="switch" role="switch" aria-checked={sure} disabled={busy} onClick={() => setSure(!sure)}><span>{copy('I understand this cannot be undone')}</span><i className={sure ? 'on' : ''} aria-hidden /></button>
+        {!!problem && <p className="note" role="alert">{copy(problem)}</p>}
+        <button type="button" className="main danger" disabled={!sure || busy} onClick={() => void remove()}>{copy(busy ? 'Deleting…' : 'Delete my account')}</button><button type="button" className="text skip" disabled={busy} onClick={() => void router.push('/app/settings')}>{copy('Keep my account')}</button></>}
+  </section></StepForm><style jsx global>{`.ask .facts{margin:0 0 22px;padding-inline-start:22px;font-size:17px;line-height:1.5;display:grid;gap:10px}.ask .main.danger{background:#b3261e}`}</style></AppLayout>;
 }
-export async function getStaticProps({ locale }: { locale: string }) {
-  return { props: { ...(await serverSideTranslations(locale, ['common'])) } };
-}
+export const getStaticProps = async ({ locale }: { locale: string }) => ({ props: { ...(await serverSideTranslations(locale ?? 'en', ['common'])) } });

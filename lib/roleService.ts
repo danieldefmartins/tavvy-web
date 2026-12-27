@@ -236,7 +236,6 @@ export const routeAccessConfig: Record<string, AccessLevel> = {
   '/app/experiences': 'public',
   '/app/happening-now': 'public',
   '/app/rides': 'public',
-  '/app/quick-finds': 'public',
   '/app/login': 'public',
   '/app/signup': 'public',
   '/app/help': 'public',

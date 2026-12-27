@@ -1,13 +1,41 @@
-import React,{useState} from 'react';
+/** The list of pros (or Realtors): one search box, one row per business. */
+import React, { useState } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
-import {useRouter} from 'next/router';
+import { useRouter } from 'next/router';
+import { IoChevronForward, IoSearch } from 'react-icons/io5';
 import AppLayout from '../AppLayout';
+import StepForm from '../StepForm';
 import ToolHeader from '../ToolHeader';
-import {useThemeContext} from '../../contexts/ThemeContext';
-import {supabase} from '../../lib/supabaseClient';
-import {useProviderRead} from '../../hooks/useProviderRead';
-import {listProviders,providerName,providerArea,publicWebUrl,ProviderKind} from '../../lib/providerPublic';
-export default function ProviderDirectory({kind,category}:{kind:ProviderKind;category?:string}){const {theme}=useThemeContext();const router=useRouter();const [query,setQuery]=useState('');const [location,setLocation]=useState('');const [submitted,setSubmitted]=useState({query:'',location:''});const [specialty,setSpecialty]=useState('');const [offset,setOffset]=useState(0);const params={kind,category,...submitted,specialty,offset};const state=useProviderRead(JSON.stringify(params),()=>listProviders(supabase,params));const title=kind==='realtor'?'Browse Realtors':category?`${category.replace(/-/g,' ')} professionals`:'Browse Pros';return <AppLayout><Head><title>{title} · Tavvy</title></Head><div className="directory" style={{background:theme.background,color:theme.text}}><ToolHeader title={title}/><main><form onSubmit={e=>{e.preventDefault();setOffset(0);setSubmitted({query,location});}}><label>Search {kind==='realtor'?'Realtors':'professionals'}<input aria-label="Search profiles" value={query} maxLength={120} onChange={e=>setQuery(e.target.value)} placeholder="Name, business or city"/></label>{kind==='pros'?<label>City, state or ZIP<input value={location} onChange={e=>setLocation(e.target.value)}/></label>:null}<button type="submit">Search</button></form>{kind==='realtor'?<><label>Specialty<select value={specialty} onChange={e=>{setOffset(0);setSpecialty(e.target.value)}}>{['','Luxury','First-Time','Investment','Relocation','Commercial','Waterfront'].map(s=><option key={s} value={s}>{s||'All specialties'}</option>)}</select></label><Link href="/app/realtors/match/start" locale={router.locale}>Find my Realtor match</Link></>:<Link href="/app/pros/new-project" locale={router.locale}>Start a project</Link>}
- {state.loading?<p role="status">Loading profiles…</p>:state.error?<div role="alert"><p>{state.error}</p><button onClick={state.retry}>Try again</button></div>:!state.value?.providers.length?<p>No matching profiles to show. Try another name or location.</p>:<div className="cards">{state.value.providers.map(p=><Link key={p.id} href={`/app/${kind==='realtor'?'realtor':'pros/provider'}/${p.id}`} locale={router.locale} className="card">{publicWebUrl(p.profile_photo_url||p.logo_url)?<img src={publicWebUrl(p.profile_photo_url||p.logo_url)!} alt=""/>:<span className="initial" aria-hidden>{providerName(p).charAt(0)}</span>}<div><h2>{providerName(p)}</h2>{p.brokerage_name?<p>{p.brokerage_name}</p>:null}{providerArea(p)?<p>{providerArea(p)}</p>:null}{p.specialties?.length?<p>{p.specialties.slice(0,3).join(' · ')}</p>:null}</div></Link>)}</div>}
- <div className="pages">{offset>0?<button onClick={()=>setOffset(n=>Math.max(0,n-24))}>Previous profiles</button>:null}{state.value?.hasMore?<button onClick={()=>setOffset(n=>n+24)}>More profiles</button>:null}</div></main></div><style jsx>{`.directory{min-height:100vh;padding-bottom:110px}main{max-width:900px;margin:auto;padding:20px}form{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-bottom:16px}label{display:flex;flex-direction:column;gap:6px;flex:1;min-width:170px}input,select,button{font:inherit;min-height:46px;border:1px solid ${theme.border};border-radius:12px;background:${theme.surface};color:${theme.text};padding:10px 14px}button{cursor:pointer}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;margin-top:24px}.cards :global(.card){display:flex;align-items:center;gap:16px;min-width:0;background:${theme.surface};border:1px solid ${theme.border};border-radius:16px;padding:16px;color:inherit;text-decoration:none}.cards img,.initial{width:64px;height:64px;flex-shrink:0;border-radius:50%;object-fit:cover}.initial{display:flex;align-items:center;justify-content:center;font-size:26px;background:${theme.background}}h2{font-size:18px;margin:0}p{font-size:14px;color:${theme.textSecondary};line-height:1.5}select{margin-bottom:14px;max-width:360px}.pages{display:flex;gap:12px;margin-top:20px}`}</style></AppLayout>;}
+import { useCatalogCopy } from '../../hooks/useCatalogCopy';
+import { useProviderRead } from '../../hooks/useProviderRead';
+import { useReleaseCopy } from '../../hooks/useReleaseCopy';
+import { listProviders, providerArea, ProviderKind, providerName, publicWebUrl } from '../../lib/providerPublic';
+import { supabase } from '../../lib/supabaseClient';
+
+export const tradeName = (slug?: string | null) => { const text = (slug || '').replace(/[_-]+/g, ' ').trim(); return text.replace(/\b\p{L}/gu, letter => letter.toUpperCase()); };
+export default function ProviderDirectory({ kind, category }: { kind: ProviderKind; category?: string }) {
+  const copy = useReleaseCopy(), word = useCatalogCopy(), { locale } = useRouter(), realtor = kind === 'realtor';
+  const [query, setQuery] = useState(''), [submitted, setSubmitted] = useState(''), [offset, setOffset] = useState(0);
+  const params = { kind, category, query: submitted, offset }, state = useProviderRead(JSON.stringify(params), () => listProviders(supabase, params));
+  const title = realtor ? copy('Realtors') : category ? word(tradeName(category)) : copy('Browse pros'), providers = state.value?.providers || [];
+  return <AppLayout><Head><title>{`${title} | Tavvy`}</title></Head><ToolHeader title={title} /><StepForm step={0} of={0} onBack={() => {}} onClose={() => {}}><section>
+    {(!realtor || !!submitted || !!providers.length) && <form role="search" onSubmit={event => { event.preventDefault(); setOffset(0); setSubmitted(query.trim()); }}><label className="search"><IoSearch size={20} aria-hidden /><input type="search" enterKeyHint="search" maxLength={120} value={query} aria-label={copy('Name, business or city')} placeholder={copy('Name, business or city')} onChange={event => { setQuery(event.target.value); if (!event.target.value) { setOffset(0); setSubmitted(''); } }} /></label></form>}
+    {state.loading ? <p role="status" className="hint">{copy('Loading…')}</p>
+      : state.error ? <div role="alert" className="note">{copy('This list did not load.')}<br /><button type="button" className="text" onClick={state.retry}>{copy('Try again')}</button></div>
+      : !providers.length ? <><p className="hint">{copy(submitted ? 'No match. Try another name or city.' : realtor ? 'No Realtors are on Tavvy yet.' : 'No pros here yet.')}</p>{!submitted && (realtor || category) && <Link href="/app/pros/browse" locale={locale} className="main go-link">{copy('Browse pros')}</Link>}</>
+      : <div className="list people">{providers.map(p => { const photo = publicWebUrl(p.profile_photo_url || p.logo_url), detail = [p.trade_category ? word(tradeName(p.trade_category)) : p.brokerage_name, providerArea(p)].filter(Boolean).join(' · '); return <Link key={p.id} href={`/app/${realtor ? 'realtor' : 'pros/provider'}/${p.id}`} locale={locale} className="person">{photo ? <img src={photo} alt="" /> : <span className="initial" aria-hidden>{providerName(p).charAt(0)}</span>}<span className="who"><b>{providerName(p)}</b>{detail && <small>{detail}</small>}</span><IoChevronForward size={18} aria-hidden /></Link>; })}</div>}
+    <div className="pager">{offset > 0 && <button type="button" className="text" onClick={() => setOffset(value => Math.max(0, value - 24))}>{copy('Previous')}</button>}{state.value?.hasMore && <button type="button" className="text" onClick={() => setOffset(value => value + 24)}>{copy('Show more')}</button>}</div>
+    {!realtor && <Link href="/app/pros/new-project" locale={locale} className="row plain">{copy('Not sure who to call? Save a short request')}<IoChevronForward size={18} aria-hidden /></Link>}
+  </section></StepForm><style jsx global>{`
+.ask .people{margin-top:14px}
+.ask .person{display:flex;align-items:center;gap:14px;min-height:80px;padding:12px 16px;border-radius:18px;background:var(--panel);color:var(--text);text-decoration:none}
+.ask .person img,.ask .person .initial{width:56px;height:56px;flex:none;border-radius:16px;object-fit:cover}
+.ask .person .initial{display:grid;place-items:center;font-size:22px;font-weight:700;background:var(--tint);color:var(--link)}
+.ask .person .who{flex:1;min-width:0}.ask .person b{display:block;font-size:17px;font-weight:600;overflow-wrap:anywhere}.ask .person small{display:block;font-size:15px;line-height:1.35;color:var(--muted);margin-top:2px}
+.ask .person svg{flex:none;color:var(--muted)}
+.ask .row.plain{box-sizing:border-box;text-decoration:none;margin-top:14px}.ask .go-link{display:grid;place-items:center;text-decoration:none}
+.ask .pager{display:flex;gap:18px;justify-content:center}
+@media(min-width:900px){.ask .people{grid-template-columns:1fr 1fr}}
+`}</style></AppLayout>;
+}

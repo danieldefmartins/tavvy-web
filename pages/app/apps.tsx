@@ -127,13 +127,7 @@ const ALL_APPS = [
     color: '#00C2CB',
     href: '/app/add',
   },
-  {
-    id: 'realtors',
-    nameKey: 'apps.realtors',
-    icon: IoHome,
-    color: '#14B8A6',
-    href: '/app/realtors',
-  },
+  // Realtors comes back here when the first one joins; an empty list helps nobody.
   {
     id: 'happening',
     nameKey: 'apps.happening',

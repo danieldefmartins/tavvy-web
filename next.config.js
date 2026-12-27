@@ -65,6 +65,9 @@ const nextConfig = withPWA({
   // Redirect old /card/ URLs to new format
   async redirects() {
     return [
+      // There is no Realtor matching service, so nobody is asked for a phone number.
+      { source: '/app/realtors/match/:step*', destination: '/app/realtors', permanent: false },
+      { source: '/app/quick-finds', destination: '/app', permanent: false },
       // Collections live inside Saved; the old address only showed made-up lists.
       { source: '/app/collections', destination: '/app/saved', permanent: false },
       {

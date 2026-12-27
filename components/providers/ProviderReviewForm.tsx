@@ -1,31 +1,33 @@
-import React,{useState,useRef} from 'react';
-import Link from 'next/link';
-import {supabase} from '../../lib/supabaseClient';
-import {PROVIDER_TAPS,ProviderTapDimension,ProviderTapKind} from '../../lib/providerReviewTaps';
-import {useThemeContext} from '../../contexts/ThemeContext';
+/** Review a pro: what mattered most, how it went, a sentence. The rest is optional and out of the way. */
+import React, { useRef, useState } from 'react';
+import { useRouter } from 'next/router';
+import { useReleaseCopy } from '../../hooks/useReleaseCopy';
+import { PROVIDER_TAPS, ProviderTapDimension, ProviderTapKind } from '../../lib/providerReviewTaps';
+import { supabase } from '../../lib/supabaseClient';
 
-export default function ProviderReviewForm({providerId,kind,signedIn,onSaved}:{providerId:string;kind:ProviderTapKind;signedIn:boolean;onSaved:()=>void}){
-  const {theme}=useThemeContext();
-  const saveLock=useRef(false);
-  const [main,setMain]=useState(''),[good,setGood]=useState(''),[vibe,setVibe]=useState(''),[headsUp,setHeadsUp]=useState('');
-  const [rating,setRating]=useState(0),[title,setTitle]=useState(''),[content,setContent]=useState('');
-  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[saved,setSaved]=useState(false);
-  const options=PROVIDER_TAPS[kind];
-  const choose=(dimension:ProviderTapDimension,value:string)=>({main:setMain,good:setGood,vibe:setVibe,heads_up:setHeadsUp}[dimension])(value);
-  const chipStyle=(selected:boolean):React.CSSProperties=>({border:`1px solid ${selected?theme.primary:theme.border}`,borderRadius:12,background:selected?'rgba(138,5,190,.10)':theme.background,color:theme.text,padding:'9px 13px',minHeight:44,cursor:'pointer',font:'inherit',fontWeight:selected?700:400});
-  const field=(dimension:ProviderTapDimension,label:string,value:string,optional=false)=><fieldset style={{border:0,padding:'12px 0',margin:0}}><legend style={{fontWeight:700}}>{label}{optional?' (optional)':''}</legend><div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{optional?<button type="button" style={chipStyle(!value)} aria-pressed={!value} onClick={()=>choose(dimension,'')}>Skip</button>:null}{options[dimension].map(option=><button key={option.code} type="button" style={chipStyle(value===option.code)} aria-pressed={value===option.code} disabled={busy} onClick={()=>choose(dimension,value===option.code?'':option.code)}>{option.label}</button>)}</div></fieldset>;
-  async function submit(event:React.FormEvent){event.preventDefault();if(saveLock.current)return;setError('');setSaved(false);
-    if(!main||!rating||content.trim().length<20){setError('Choose what mattered most, your overall experience, and describe your experience in at least 20 characters.');return;}
-    saveLock.current=true;setBusy(true);try{const {data,error:rpcError}=await supabase.rpc('submit_pro_provider_review_v1',{p_provider_id:providerId,p_rating:rating,p_title:title.trim(),p_content:content.trim(),p_main_tap:main,p_good_tap:good||null,p_vibe_tap:vibe||null,p_heads_up_tap:headsUp||null});if(rpcError||typeof data!=='string')throw rpcError||new Error('Your review could not be confirmed.');setSaved(true);onSaved();}catch(e){setError(e instanceof Error?e.message:'Your review could not be saved. Please try again.');}finally{saveLock.current=false;setBusy(false);}}
-  return <section aria-labelledby="write-provider-review"><h2 id="write-provider-review">Review this {kind==='realtor'?'Realtor':'professional'}</h2>{!signedIn?<p><Link href="/app/login">Sign in</Link> to share your experience.</p>:<form onSubmit={submit}>
-    <p>Start with what mattered most. The Good, style and Heads Up are optional.</p>
-    {field('main',kind==='realtor'?'The real estate service':'The work',main)}{field('good','The Good',good,true)}{field('vibe',kind==='realtor'?'Their Style':'The Vibe',vibe,true)}{field('heads_up','Heads Up',headsUp,true)}
-    <label style={{display:'block',margin:'12px 0'}}>Overall experience <select required value={rating} onChange={e=>setRating(Number(e.target.value))}><option value={0}>Choose your experience</option>{(['Very poor','Poor','Mixed','Good','Excellent']).map((label,index)=><option value={index+1} key={label}>{label}</option>)}</select></label>
-    <label style={{display:'block',margin:'12px 0'}}>Short title (optional) <input value={title} maxLength={120} onChange={e=>setTitle(e.target.value)} style={{display:'block',width:'100%'}}/></label>
-    <label style={{display:'block',margin:'12px 0'}}>What happened? (at least 20 characters) <textarea required minLength={20} maxLength={4000} value={content} onChange={e=>setContent(e.target.value)} rows={5} style={{display:'block',width:'100%'}}/></label>
-    <p>You can update your review later. Only choose a concern if you experienced it.</p>
-    <button type="submit" disabled={busy}>{busy?'Saving…':'Post review'}</button>{error?<p role="alert">{error}</p>:null}{saved?<p role="status">Your review was saved.</p>:null}
-  </form>}
-  <style jsx>{`fieldset button{border:1px solid #888;border-radius:12px;background:transparent;color:inherit;padding:9px 13px;min-height:42px;cursor:pointer}fieldset button[aria-pressed="true"]{border-color:${theme.primary};background:${theme.surface};color:${theme.text};font-weight:700}select,input,textarea{font:inherit;padding:10px;border:1px solid #888;border-radius:8px}form>button{min-height:44px;padding:10px 18px;border:0;border-radius:10px;background:${theme.primary};color:white;font:inherit;font-weight:700}`}</style>
-  </section>;
+const OVERALL = ['Very poor', 'Poor', 'Mixed', 'Good', 'Excellent'], ENOUGH = 20;
+export default function ProviderReviewForm({ providerId, kind, signedIn, onSaved }: { providerId: string; kind: ProviderTapKind; signedIn: boolean; onSaved: () => void }) {
+  const copy = useReleaseCopy(), router = useRouter(), working = useRef(false), [open, setOpen] = useState(false), [taps, setTaps] = useState<Partial<Record<ProviderTapDimension, string>>>({}), [overall, setOverall] = useState(0), [content, setContent] = useState('');
+  const [busy, setBusy] = useState(false), [problem, setProblem] = useState(''), [saved, setSaved] = useState(false), written = content.trim().length, ready = !!taps.main && !!overall && written >= ENOUGH;
+  const chips = (part: ProviderTapDimension, title: string) => <><h2 id={`tap-${part}`}>{copy(title)}</h2><div className="chips" role="group" aria-labelledby={`tap-${part}`}>{PROVIDER_TAPS[kind][part].map(option => <button key={option.code} type="button" className={`chip ${taps[part] === option.code ? 'on' : ''}`} aria-pressed={taps[part] === option.code} onClick={() => setTaps(value => ({ ...value, [part]: value[part] === option.code ? undefined : option.code }))}>{copy(option.label)}</button>)}</div></>;
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault(); if (working.current || !ready) return;
+    working.current = true; setBusy(true); setProblem('');
+    try {
+      const { data, error } = await supabase.rpc('submit_pro_provider_review_v1', { p_provider_id: providerId, p_rating: overall, p_title: '', p_content: content.trim(), p_main_tap: taps.main, p_good_tap: taps.good || null, p_vibe_tap: taps.vibe || null, p_heads_up_tap: taps.heads_up || null });
+      if (error || typeof data !== 'string') throw error || new Error('not confirmed');
+      setSaved(true); setOpen(false); onSaved();
+    } catch (failure) { console.error('[pro review]', failure); setProblem('Your review could not be saved. Please try again.'); }
+    finally { working.current = false; setBusy(false); }
+  };
+  if (saved) return <p className="note" role="status">{copy('Thank you. Your review is saved.')}</p>;
+  if (!open) return <button type="button" className="main" onClick={() => signedIn ? setOpen(true) : void router.push({ pathname: '/app/login', query: { returnUrl: router.asPath } })}>{copy(signedIn ? 'Write a review' : 'Sign in to write a review')}</button>;
+  return <form onSubmit={event => void submit(event)}>
+    {chips('main', 'What mattered most?')}
+    <h2 id="overall">{copy('How did it go?')}</h2><div className="chips" role="group" aria-labelledby="overall">{OVERALL.map((label, index) => <button key={label} type="button" className={`chip ${overall === index + 1 ? 'on' : ''}`} aria-pressed={overall === index + 1} onClick={() => setOverall(index + 1)}>{copy(label)}</button>)}</div>
+    <h2 id="happened">{copy('What happened?')}</h2><textarea className="field" aria-labelledby="happened" rows={4} maxLength={4000} value={content} placeholder={copy('What they did for you and how it turned out')} onChange={event => setContent(event.target.value)} />{written > 0 && written < ENOUGH && <p className="hint" role="status">{copy('A few more words, please.')}</p>}
+    <details><summary>{copy('Add more (optional)')}</summary>{chips('good', 'What was good?')}{chips('vibe', 'What were they like?')}{chips('heads_up', 'Anything to know before hiring?')}</details>
+    {!!problem && <p className="note" role="alert">{copy(problem)}</p>}
+    <button type="submit" className="main" disabled={!ready || busy}>{copy(busy ? 'Saving…' : 'Post review')}</button><button type="button" className="text skip" disabled={busy} onClick={() => setOpen(false)}>{copy('Cancel')}</button>
+  </form>;
 }
