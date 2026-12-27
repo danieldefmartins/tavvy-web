@@ -1,3 +1,4 @@
+import CardShareHead from '../components/ecard/CardShareHead';
 import 'leaflet/dist/leaflet.css';
 import type { AppProps } from 'next/app';
 import Head from 'next/head';
@@ -171,6 +172,7 @@ function App({ Component, pageProps }: AppProps) {
       </Head>
       {/* Preview tags must render before providers that wait for client hydration. */}
       {placePreview && <PlaceShareHead metadata={placePreview} />}
+      {pageRoute === '/[username]' && pageProps.cardData && <CardShareHead card={pageProps.cardData} />}
       {STATIC_PUBLIC_ROUTES.has(pageRoute) ? (
         <>
           <LocaleManager />

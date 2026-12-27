@@ -9,7 +9,7 @@ export default function ECardStudioPreview() {
   const [preview, setPreview] = useState<ReturnType<typeof parseECardPreviewMessage>>(null);
   const [editable, setEditable] = useState(false);
   useEffect(() => {
-    setEditable(new URLSearchParams(window.location.search).get('edit') === '1' && window.parent !== window);
+    setEditable(new URLSearchParams(window.location.search).get('edit') === '1' && (window.parent !== window || !!(window as any).ReactNativeWebView));
     const receive = (event: MessageEvent) => {
       if (!isECardPreviewEventAllowed(event.origin, event.source === window || event.source == null || (window.parent !== window && event.source === window.parent && event.origin === window.location.origin), window.location.origin, !!(window as any).ReactNativeWebView)) return;
       const data = parseECardPreviewMessage(event.data);
@@ -26,7 +26,10 @@ export default function ECardStudioPreview() {
     event.preventDefault();
     if (!editable || !preview) return;
     event.stopPropagation();
-    window.parent.postMessage({ type: ECARD_EDIT_MESSAGE, part: editPartFor(event.target as Element, event.currentTarget, preview.card) }, window.location.origin);
+    const touched = { type: ECARD_EDIT_MESSAGE, part: editPartFor(event.target as Element, event.currentTarget, preview.card) };
+    // The iPhone app shows this same page and receives the same message as text.
+    const app = (window as any).ReactNativeWebView;
+    if (app) app.postMessage(JSON.stringify(touched)); else window.parent.postMessage(touched, window.location.origin);
   };
   return <><Head><title>Card preview | Tavvy</title><meta name="robots" content="noindex,nofollow" /></Head>
     <main data-preview-scroll="true" tabIndex={0} aria-label="Card preview" onClickCapture={tap} onSubmitCapture={event => event.preventDefault()}>

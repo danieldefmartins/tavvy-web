@@ -45,10 +45,10 @@ test('actual hook resolves all finishing copy in EN/PT/ES, including catalog des
   }
 });
 
-test('existing languages retain translations and English fallback for new UI', async () => {
+test('every language translates new wording and falls back to English for unknown text', async () => {
   for (const language of languages.filter(value => !['en', 'pt', 'es'].includes(value))) {
     const copy = await copyFor(language);
-    assert.equal(copy('Choose your look'), 'Choose your look');
+    assert.notEqual(copy('Choose your look'), 'Choose your look', `${language}: new wording must be translated`);
     assert.notEqual(copy('Appearance'), 'Appearance', `${language}: existing translation must remain`);
     assert.equal(copy('Unrecognized user-provided example'), 'Unrecognized user-provided example');
   }

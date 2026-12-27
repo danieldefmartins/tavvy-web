@@ -1863,6 +1863,21 @@
     "cardLanding26": "Free is enough to start",
     "cardLanding27": "a month",
     "cardLanding28": "a year",
-    "cardLanding29": "or"
+    "cardLanding29": "or",
+    "ecardPro1": "Make your card stand out",
+    "ecardPro2": "Every design and color, photo galleries, videos, contact forms and credentials.",
+    "ecardPro3": "Yearly",
+    "ecardPro4": "Monthly",
+    "ecardPro5": "{{price}} a month",
+    "ecardPro6": "{{price}} a year",
+    "ecardPro7": "Save 33%",
+    "ecardPro8": "Get Pro",
+    "ecardPro9": "Opening secure checkout…",
+    "ecardPro10": "Renews automatically. Cancel any time.",
+    "ecardPro11": "Pro is active",
+    "ecardPro12": "All designs and extras are ready to use on your cards.",
+    "ecardPro13": "Already paid? Check again",
+    "ecardPro14": "No payment found yet. If you just paid, wait a moment and check again.",
+    "ecardPro15": "Checkout could not open. Nothing was charged. Please try again."
   }
 }

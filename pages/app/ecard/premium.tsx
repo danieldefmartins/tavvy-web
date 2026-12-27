@@ -1,533 +1,88 @@
-import { useReleaseCopy } from '../../../hooks/useReleaseCopy';
-import { fetchMyECardEntitlement } from '../../../lib/ecardEntitlement';
-/**
- * eCard Premium Upsell Screen
- * Subscription flow for eCard Pro features
- * Ported from tavvy-mobile/screens/ecard/ECardPremiumUpsellScreen.tsx
- */
-
+/** eCard Pro: what it adds, two prices, one button. Checkout happens on Stripe. */
 import React, { useState } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
+import { serverSideTranslations } from 'next-i18next/serverSideTranslations';
+import { IoCheckmark, IoClose } from 'react-icons/io5';
+import AppLayout from '../../../components/AppLayout';
 import { useThemeContext } from '../../../contexts/ThemeContext';
 import { useAuth } from '../../../contexts/AuthContext';
-import AppLayout from '../../../components/AppLayout';
+import { useECardPlan } from '../../../hooks/useECardPlan';
+import { useReleaseCopy } from '../../../hooks/useReleaseCopy';
+import { TEMPLATES } from '../../../config/eCardTemplates';
+import { fetchMyECardEntitlement } from '../../../lib/ecardEntitlement';
 import { supabase } from '../../../lib/supabaseClient';
-import { 
-  IoClose,
-  IoColorPalette,
-  IoLink,
-  IoBarChart,
-  IoVideocam,
-  IoBrush,
-  IoShieldCheckmark,
-  IoCheckmark,
-  IoStar,
-} from 'react-icons/io5';
-import { useTranslation } from 'next-i18next';
-import { serverSideTranslations } from 'next-i18next/serverSideTranslations';
 
-const ACCENT_GREEN = '#00C853';
-const BG_DARK = '#000000';
+const EXTRAS = ['Pro designs', 'Photo galleries', 'Embedded videos', 'Contact forms', 'Professional credentials'];
+const PRO_DESIGNS = TEMPLATES.filter(template => template.isPremium && !template.id.startsWith('civic')).slice(0, 8);
+type Plan = 'annual' | 'monthly';
 
-const FEATURES = [
-  { icon: IoColorPalette, title: "Premium designs", description: "Choose from premium layouts and color palettes." },
-  { icon: IoLink, title: "Photo galleries", description: "Show multiple photos on your card." },
-  { icon: IoVideocam, title: "Embedded videos", description: "Add playable videos to your card." },
-  { icon: IoBrush, title: "Contact forms", description: "Let visitors send an inquiry from your card." },
-  { icon: IoShieldCheckmark, title: "Professional credentials", description: "Display your professional credentials." },
-];
+export default function ECardProPage() {
+  const copy = useReleaseCopy(), router = useRouter(), { isDark } = useThemeContext(), { user } = useAuth(), status = useECardPlan();
+  const [plan, setPlan] = useState<Plan>('annual'), [busy, setBusy] = useState<'' | 'pay' | 'check'>(''), [note, setNote] = useState(''), [confirmed, setConfirmed] = useState(false);
+  const active = confirmed || (!!user && !status.loading && status.isPro);
+  const money = (value: number) => new Intl.NumberFormat(router.locale, { style: 'currency', currency: 'USD' }).format(value);
+  const signIn = () => void router.push('/app/login?returnUrl=%2Fapp%2Fecard%2Fpremium');
 
-const PLANS = {
-  monthly: {
-    price: 4.99,
-    period: 'month',
-    savings: null,
-  },
-  yearly: {
-    price: 39.99,
-    period: 'year',
-    savings: '33%',
-    monthlyEquivalent: 3.33,
-  },
-};
-
-export default function ECardPremiumScreen() {
-  const copy = useReleaseCopy();
-  const { t } = useTranslation();
-  const router = useRouter();
-  const { locale } = router;
-  const { feature, themeName } = router.query;
-  const { theme, isDark } = useThemeContext();
-  const { user } = useAuth();
-
-  const [selectedPlan, setSelectedPlan] = useState<'monthly' | 'yearly'>('yearly');
-  const [isLoading, setIsLoading] = useState(false);
-  const [isRestoring, setIsRestoring] = useState(false);
-
-  const handleSubscribe = async () => {
-    if (!user) {
-      router.push('/app/login', undefined, { locale });
-      return;
-    }
-
-    setIsLoading(true);
-
+  const pay = async () => {
+    if (busy) return;
+    if (!user) { signIn(); return; }
+    setBusy('pay'); setNote('');
     try {
-      // Call the Edge Function to create a Stripe checkout session
-      const { data, error } = await supabase.functions.invoke('ecard-stripe-create-checkout', {
-        body: { plan_type: selectedPlan === 'yearly' ? 'annual' : 'monthly' },
-      });
-
-      if (error) {
-        throw new Error(error.message || 'Failed to create checkout session');
-      }
-
-      if (data?.url) {
-        // Redirect to Stripe Checkout
-        window.location.href = data.url;
-      } else {
-        throw new Error('No checkout URL returned');
-      }
-    } catch (error: any) {
-      console.error('Subscription error:', error);
-      alert(error.message || 'Failed to start subscription. Please try again.');
-    } finally {
-      setIsLoading(false);
-    }
+      const { data, error } = await supabase.functions.invoke('ecard-stripe-create-checkout', { body: { plan_type: plan } });
+      if (error || !data?.url) throw error || new Error('No checkout address');
+      window.location.href = data.url;
+    } catch (failure) { console.error('[ecard checkout]', failure); setNote('Checkout could not open. Nothing was charged. Please try again.'); setBusy(''); }
   };
-
-  const handleRestore = async () => {
-    if (!user) {
-      router.push('/app/login', undefined, { locale });
-      return;
-    }
-
-    setIsRestoring(true);
-
-    try {
-      const entitlement = await fetchMyECardEntitlement();
-      if (entitlement.is_pro) {
-        alert('Your Pro access is active.');
-        router.push('/app/ecard', undefined, { locale });
-      } else {
-        alert('No active Pro access was found. If you just checked out, wait a moment and try again.');
-      }
-    } catch (error: any) {
-      console.error('Restore error:', error);
-      alert('Failed to restore purchases. Please try again or contact support.');
-    } finally {
-      setIsRestoring(false);
-    }
+  const check = async () => {
+    if (busy) return;
+    if (!user) { signIn(); return; }
+    setBusy('check'); setNote('');
+    try { if ((await fetchMyECardEntitlement()).is_pro) setConfirmed(true); else setNote('No payment found yet. If you just paid, wait a moment and check again.'); }
+    catch (failure) { setNote((failure as Error).message); }
+    finally { setBusy(''); }
   };
+  const close = () => { if (window.history.length > 1) router.back(); else void router.push('/app/ecard'); };
 
-  const selectedPlanData = PLANS[selectedPlan];
-
-  return (
-    <>
-      <Head>
-        <title>Upgrade to Pro | TavvY eCard</title>
-        <meta name={"description"} content="Unlock premium features for your digital business card" />
-      </Head>
-
-      <AppLayout hideTabBar>
-        <div className="premium-screen">
-          {/* Close Button */}
-          <button className="close-btn" onClick={() => router.back()}>
-            <IoClose size={28} color="#fff" />
-          </button>
-
-          {/* Header */}
-          <div className="header">
-            <div className="crown-container">
-              <IoStar size={32} color="#FFD700" />
+  return <><Head><title>eCard Pro | Tavvy</title><meta name="robots" content="noindex" /></Head><AppLayout hideTabBar>
+    <main className={`pro ${isDark ? 'dark' : ''}`}>
+      <button type="button" className="close" aria-label={copy('Close')} onClick={close}><IoClose size={23} /></button>
+      <div className="inner">
+        <header><h1>{active ? copy('Pro is active') : copy('Make your card stand out')}</h1><p>{copy(active ? 'All designs and extras are ready to use on your cards.' : 'Every design and color, photo galleries, videos, contact forms and credentials.')}</p></header>
+        <div className="designs" role="list" aria-label={copy('Pro designs')} tabIndex={0}>{PRO_DESIGNS.map(template => <img key={template.id} role="listitem" src={`/images/ecard-designs/${template.id}--${template.colorSchemes[0].id}.webp`} width={360} height={760} alt={copy(template.name)} loading="lazy" />)}</div>
+        <div className="body">
+          <ul>{EXTRAS.map(item => <li key={item}><IoCheckmark size={20} aria-hidden />{copy(item)}</li>)}</ul>
+          {active ? <button type="button" className="main" onClick={() => void router.push('/app/ecard')}>{copy('My eCards')}</button> : <div>
+            <div className="plans" role="radiogroup" aria-label="eCard Pro">
+              {([['annual', 'Yearly', copy('{{price}} a year').replace('{{price}}', money(39.99)), copy('{{price}} a month').replace('{{price}}', money(3.33))], ['monthly', 'Monthly', copy('{{price}} a month').replace('{{price}}', money(4.99)), '']] as [Plan, string, string, string][]).map(([id, label, price, detail]) =>
+                <button key={id} type="button" role="radio" aria-checked={plan === id} className={plan === id ? 'plan on' : 'plan'} onClick={() => setPlan(id)}><span className="dot" aria-hidden>{plan === id && <IoCheckmark size={15} />}</span><span className="label"><b>{copy(label)}</b>{id === 'annual' && <em>{copy('Save 33%')}</em>}</span><span className="price"><b>{price}</b>{detail && <small>{detail}</small>}</span></button>)}
             </div>
-            <h1>Upgrade to Pro</h1>
-            <p>Unlock the full potential of your digital business card</p>
-          </div>
-
-          {/* Feature Context */}
-          {feature && (
-            <div className="feature-context">
-              <span>You're trying to access: </span>
-              <strong>{feature}</strong>
-            </div>
-          )}
-
-          <p className="pro-extras-summary">{copy('Free includes a design in every category and no plan-based link limit. Pro adds premium designs, galleries, embedded videos, contact forms and professional credentials.')} {copy('Your existing content stays on your card.')}</p>
-
-          {/* Features Grid */}
-          <div className="features-grid">
-            {FEATURES.map((item, index) => {
-              const IconComponent = item.icon;
-              return (
-                <div key={index} className="feature-item">
-                  <div className="feature-icon">
-                    <IconComponent size={24} color={ACCENT_GREEN} />
-                  </div>
-                  <div className="feature-content">
-                    <h3>{copy(item.title)}</h3>
-                    <p>{copy(item.description)}</p>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Plan Selection */}
-          <div className="plans-section">
-            <h2>Choose Your Plan</h2>
-            
-            <div className="plans-container">
-              {/* Yearly Plan */}
-              <button
-                className={`plan-card ${selectedPlan === 'yearly' ? 'selected' : ''}`}
-                onClick={() => setSelectedPlan('yearly')}
-              >
-                {PLANS.yearly.savings && (
-                  <div className="savings-badge">{copy("Save")}{PLANS.yearly.savings}</div>
-                )}
-                <div className="plan-header">
-                  <span className="plan-name">Yearly</span>
-                  {selectedPlan === 'yearly' && (
-                    <div className="check-icon">
-                      <IoCheckmark size={16} color="#fff" />
-                    </div>
-                  )}
-                </div>
-                <div className="plan-price">
-                  <span className={"price"}>${PLANS.yearly.price}</span>
-                  <span className="period">/{PLANS.yearly.period}</span>
-                </div>
-                <p className="plan-detail">
-                  Just ${PLANS.yearly.monthlyEquivalent?.toFixed(2)}/month
-                </p>
-              </button>
-
-              {/* Monthly Plan */}
-              <button
-                className={`plan-card ${selectedPlan === 'monthly' ? 'selected' : ''}`}
-                onClick={() => setSelectedPlan('monthly')}
-              >
-                <div className="plan-header">
-                  <span className="plan-name">Monthly</span>
-                  {selectedPlan === 'monthly' && (
-                    <div className="check-icon">
-                      <IoCheckmark size={16} color="#fff" />
-                    </div>
-                  )}
-                </div>
-                <div className="plan-price">
-                  <span className={"price"}>${PLANS.monthly.price}</span>
-                  <span className="period">/{PLANS.monthly.period}</span>
-                </div>
-                <p className="plan-detail">
-                  Billed monthly
-                </p>
-              </button>
-            </div>
-          </div>
-
-          {/* Subscribe Button */}
-          <div className="actions">
-            <button 
-              className="subscribe-btn"
-              onClick={handleSubscribe}
-              disabled={isLoading}
-            >
-              {isLoading ? 'Processing...' : 'Subscribe Now'}
-            </button>
-
-            <button 
-              className="restore-btn"
-              onClick={handleRestore}
-              disabled={isRestoring}
-            >
-              {isRestoring ? 'Restoring...' : 'Restore Purchases'}
-            </button>
-
-            <p className={"terms"}>
-              By subscribing, you agree to our{' '}
-              <a href="/terms" target="_blank">{copy("Terms of Service")}</a>
-              {' '}{copy("and")}{' '}
-              <a href="/privacy" target="_blank">{copy("Privacy Policy")}</a>
-            </p>
-          </div>
+            {!!note && <p className="note" role="alert">{copy(note)}</p>}
+            <button type="button" className="main" disabled={!!busy} onClick={() => void pay()}>{copy(busy === 'pay' ? 'Opening secure checkout…' : 'Get Pro')}</button>
+            <p className="small">{copy('Renews automatically. Cancel any time.')}</p>
+            <button type="button" className="quiet" disabled={!!busy} onClick={() => void check()}>{copy('Already paid? Check again')}</button>
+            <p className="small"><a href="/terms">{copy('Terms of Service')}</a> · <a href="/privacy">{copy('Privacy Policy')}</a></p>
+          </div>}
         </div>
-
-        <style jsx>{`
-          .premium-screen {
-            min-height: 100vh;
-            background: linear-gradient(180deg, #1A1A1A 0%, #333333 100%);
-            padding: 20px;
-            padding-top: max(20px, env(safe-area-inset-top));
-            padding-bottom: max(40px, env(safe-area-inset-bottom));
-          }
-
-          .close-btn {
-            position: absolute;
-            top: max(16px, env(safe-area-inset-top));
-            right: 16px;
-            background: rgba(255,255,255,0.1);
-            border: none;
-            width: 44px;
-            height: 44px;
-            border-radius: 22px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            z-index: 10;
-          }
-
-          /* Header */
-          .header {
-            text-align: center;
-            padding: 40px 0 32px;
-          }
-
-          .crown-container {
-            width: 72px;
-            height: 72px;
-            border-radius: 36px;
-            background: linear-gradient(135deg, #FFD700, #FFA500);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            margin: 0 auto 20px;
-            box-shadow: 0 4px 20px rgba(255, 215, 0, 0.4);
-          }
-
-          .header h1 {
-            color: #fff;
-            font-size: 28px;
-            font-weight: 700;
-            margin: 0 0 8px;
-          }
-
-          .header p {
-            color: rgba(255,255,255,0.7);
-            font-size: 16px;
-            margin: 0;
-          }
-
-          /* Feature Context */
-          .feature-context {
-            background: rgba(255,255,255,0.1);
-            padding: 12px 16px;
-            border-radius: 12px;
-            text-align: center;
-            margin-bottom: 24px;
-            color: rgba(255,255,255,0.8);
-            font-size: 14px;
-          }
-
-          .feature-context strong {
-            color: ${ACCENT_GREEN};
-          }
-
-          .pro-extras-summary { max-width: 680px; margin: 0 auto 24px; text-align: center; line-height: 1.6; color: #CBD5E1; font-size: 14px; }
-
-          /* Features Grid */
-          .features-grid {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 16px;
-            margin-bottom: 32px;
-          }
-
-          @media (max-width: 480px) {
-            .features-grid {
-              grid-template-columns: 1fr;
-            }
-          }
-
-          .feature-item {
-            display: flex;
-            gap: 12px;
-            padding: 16px;
-            background: rgba(255,255,255,0.05);
-            border-radius: 12px;
-          }
-
-          .feature-icon {
-            width: 44px;
-            height: 44px;
-            border-radius: 12px;
-            background: rgba(0, 200, 83, 0.15);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-          }
-
-          .feature-content h3 {
-            color: #fff;
-            font-size: 14px;
-            font-weight: 600;
-            margin: 0 0 4px;
-          }
-
-          .feature-content p {
-            color: rgba(255,255,255,0.6);
-            font-size: 12px;
-            margin: 0;
-            line-height: 1.4;
-          }
-
-          /* Plans Section */
-          .plans-section {
-            margin-bottom: 24px;
-          }
-
-          .plans-section h2 {
-            color: #fff;
-            font-size: 18px;
-            font-weight: 600;
-            margin: 0 0 16px;
-            text-align: center;
-          }
-
-          .plans-container {
-            display: flex;
-            gap: 12px;
-          }
-
-          .plan-card {
-            flex: 1;
-            background: rgba(255,255,255,0.05);
-            border: 2px solid transparent;
-            border-radius: 16px;
-            padding: 20px 16px;
-            cursor: pointer;
-            position: relative;
-            text-align: left;
-            transition: all 0.2s;
-          }
-
-          .plan-card.selected {
-            border-color: ${ACCENT_GREEN};
-            background: rgba(0, 200, 83, 0.1);
-          }
-
-          .savings-badge {
-            position: absolute;
-            top: -10px;
-            right: 12px;
-            background: linear-gradient(90deg, #FFD700, #FFA500);
-            color: #000;
-            font-size: 11px;
-            font-weight: 700;
-            padding: 4px 10px;
-            border-radius: 10px;
-          }
-
-          .plan-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 8px;
-          }
-
-          .plan-name {
-            color: rgba(255,255,255,0.8);
-            font-size: 14px;
-            font-weight: 500;
-          }
-
-          .check-icon {
-            width: 24px;
-            height: 24px;
-            border-radius: 12px;
-            background: ${ACCENT_GREEN};
-            display: flex;
-            align-items: center;
-            justify-content: center;
-          }
-
-          .plan-price {
-            margin-bottom: 4px;
-          }
-
-          .price {
-            color: #fff;
-            font-size: 28px;
-            font-weight: 700;
-          }
-
-          .period {
-            color: rgba(255,255,255,0.5);
-            font-size: 14px;
-          }
-
-          .plan-detail {
-            color: rgba(255,255,255,0.5);
-            font-size: 12px;
-            margin: 0;
-          }
-
-          /* Actions */
-          .actions {
-            text-align: center;
-          }
-
-          .subscribe-btn {
-            width: 100%;
-            padding: 18px;
-            background: linear-gradient(90deg, ${ACCENT_GREEN}, #00A843);
-            border: none;
-            border-radius: 14px;
-            color: #fff;
-            font-size: 17px;
-            font-weight: 700;
-            cursor: pointer;
-            margin-bottom: 12px;
-            transition: transform 0.2s;
-          }
-
-          .subscribe-btn:hover:not(:disabled) {
-            transform: scale(1.02);
-          }
-
-          .subscribe-btn:disabled {
-            opacity: 0.6;
-            cursor: not-allowed;
-          }
-
-          .restore-btn {
-            background: none;
-            border: none;
-            color: rgba(255,255,255,0.6);
-            font-size: 14px;
-            cursor: pointer;
-            padding: 8px 16px;
-            margin-bottom: 16px;
-          }
-
-          .restore-btn:hover {
-            color: #fff;
-          }
-
-          .terms {
-            color: rgba(255,255,255,0.4);
-            font-size: 11px;
-            line-height: 1.5;
-            margin: 0;
-          }
-
-          .terms a {
-            color: rgba(255,255,255,0.6);
-            text-decoration: underline;
-          }
-        `}</style>
-      </AppLayout>
-    </>
-  );
+      </div>
+      <style jsx>{`
+        .pro{--bg:#f7f7fa;--panel:#fff;--text:#202124;--muted:#596170;--line:#e3dfe9;--accent:#6c2496;--link:#6c2496;position:relative;min-height:100vh;background:var(--bg);color:var(--text);padding:calc(24px + env(safe-area-inset-top)) 0 calc(32px + env(safe-area-inset-bottom))}
+        .pro.dark{--bg:#111018;--panel:#1d1a26;--text:#f8fafc;--muted:#bcc5d3;--line:#383344;--accent:#8a3bb8;--link:#d9a8f5}
+        .close{position:absolute;top:calc(14px + env(safe-area-inset-top));inset-inline-end:16px;width:44px;height:44px;border:0;border-radius:50%;background:var(--panel);color:var(--text);display:grid;place-items:center;cursor:pointer;z-index:2}
+        .inner{max-width:1080px;margin:0 auto}
+        header{padding:44px 24px 24px;text-align:center}h1{font-size:clamp(30px,5vw,42px);line-height:1.1;letter-spacing:-.03em;margin:0 0 10px;font-weight:700;text-wrap:balance}header p{margin:0 auto;max-width:34em;font-size:17px;line-height:1.45;color:var(--muted);text-wrap:pretty}
+        .designs{display:flex;gap:14px;overflow-x:auto;padding:4px 24px 20px;scrollbar-width:none;scroll-snap-type:x proximity}.designs::-webkit-scrollbar{display:none}.designs img{width:150px;height:auto;flex:none;border-radius:24px;border:4px solid #17151c;scroll-snap-align:center;background:var(--panel)}
+        .body{max-width:480px;margin:0 auto;padding:8px 20px 0}
+        ul{list-style:none;margin:0 0 24px;padding:0;display:grid;gap:12px}li{display:flex;align-items:center;gap:10px;font-size:17px;line-height:1.3}li :global(svg){color:var(--link);flex:none}
+        .plans{display:grid;gap:10px;margin-bottom:16px}.plan{display:flex;align-items:center;gap:12px;width:100%;min-height:72px;padding:12px 18px;border:2px solid var(--line);border-radius:20px;background:var(--panel);color:var(--text);font:inherit;text-align:start;cursor:pointer}.plan.on{border-color:var(--link)}
+        .dot{width:24px;height:24px;flex:none;border:2px solid var(--line);border-radius:50%;display:grid;place-items:center;color:#fff}.on .dot{background:var(--accent);border-color:var(--accent)}
+        .label{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline;font-size:17px}.label em{font-style:normal;font-size:14px;color:var(--link);font-weight:600}.price{text-align:end;font-size:16px;font-variant-numeric:tabular-nums}.price small{display:block;color:var(--muted);font-size:14px;margin-top:2px}
+        .main{width:100%;min-height:54px;border:0;border-radius:17px;background:var(--accent);color:#fff;font-family:inherit;font-size:17px;font-weight:700;line-height:1.2;padding:10px 18px;cursor:pointer}.main:disabled{opacity:.6;cursor:default}
+        .quiet{display:block;margin:4px auto;min-height:44px;border:0;background:none;color:var(--link);font-family:inherit;font-size:16px;font-weight:600;line-height:1.3;cursor:pointer}.small{margin:10px 0 0;text-align:center;font-size:14px;color:var(--muted)}.small a{color:inherit}.note{margin:0 0 14px;padding:12px 16px;border-radius:16px;background:var(--panel);font-size:16px;line-height:1.4}
+        button:focus-visible,a:focus-visible,.designs:focus-visible{outline:3px solid var(--link);outline-offset:3px}
+        @media(min-width:760px){.designs img{width:180px}}
+      `}</style>
+    </main></AppLayout></>;
 }
 
-
-export const getStaticProps = async ({ locale }: { locale: string }) => ({
-  props: {
-    ...(await serverSideTranslations(locale ?? 'en', ['common'])),
-  },
-});
+export const getStaticProps = async ({ locale }: { locale: string }) => ({ props: { ...(await serverSideTranslations(locale ?? 'en', ['common'])) } });

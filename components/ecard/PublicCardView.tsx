@@ -534,15 +534,14 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
   };
 
   if (!previewOnly && initialCardData && safety.status !== 'ready') {
-    return <main style={{padding:24,maxWidth:480,margin:'40px auto',fontFamily:'system-ui'}}><Head><title>{initialCardData.fullName} · Tavvy</title></Head><p role={safety.status==='unavailable'?'alert':'status'}>{safety.status==='loading'?'Loading card…':safety.status==='hidden'?'This card is not available in your view.':'This card could not be loaded. Please try again.'}</p>{safety.status==='unavailable'&&<button onClick={safety.reload} style={{minHeight:44}}>Try again</button>}<a href="/app/settings">Content settings</a></main>;
+    return <main style={{padding:24,maxWidth:480,margin:'40px auto',fontFamily:'system-ui'}}><p role={safety.status==='unavailable'?'alert':'status'}>{safety.status==='loading'?'Loading card…':safety.status==='hidden'?'This card is not available in your view.':'This card could not be loaded. Please try again.'}</p>{safety.status==='unavailable'&&<button onClick={safety.reload} style={{minHeight:44}}>Try again</button>}<a href="/app/settings">Content settings</a></main>;
   }
   if (error || !cardData) {
     return (
       <div style={styles.errorContainer}>
         {!previewOnly && <Head>
           <title>Card Not Found | Tavvy</title>
-          <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
-        </Head>}
+          </Head>}
         
         <div style={styles.errorGradientBg}></div>
         
@@ -1118,63 +1117,6 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
     <>
       {!previewOnly && <Head>
         {isPreview && <style>{`body { margin: 0; overflow-x: hidden; }`}</style>}
-        <title>{isCivicCard ? `${cardData.fullName} | ${cardData.officeRunningFor || 'Civic Card'} | Tavvy` : `${cardData.fullName} | Digital Card | Tavvy`}</title>
-        <meta name="description" content={isCivicCard ? [
-          cardData.fullName,
-          cardData.partyName || '',
-          cardData.officeRunningFor || '',
-          cardData.ballotNumber ? `Vote ${cardData.ballotNumber}` : '',
-          cardData.region || '',
-          cardData.campaignSlogan || '',
-        ].filter(Boolean).join(' · ') : [
-          cardData.fullName,
-          cardData.title,
-          cardData.company ? `at ${cardData.company}` : '',
-          cardData.phone ? `\u260E ${cardData.phone}` : '',
-          cardData.email ? `\u2709 ${cardData.email}` : '',
-        ].filter(Boolean).join(' · ')} key="description" />
-        <meta property="og:site_name" content="Tavvy" />
-        <meta property="og:title" content={isCivicCard
-          ? `${cardData.fullName}${cardData.partyName ? ` — ${cardData.partyName}` : ''}${cardData.ballotNumber ? ` | ${cardData.ballotNumber}` : ''}`
-          : `${cardData.fullName}${cardData.title ? ` — ${cardData.title}` : ''}`
-        } key="og:title" />
-        <meta property="og:description" content={isCivicCard ? [
-          cardData.officeRunningFor || '',
-          cardData.region || '',
-          cardData.electionYear || '',
-          cardData.campaignSlogan ? `"${cardData.campaignSlogan}"` : '',
-        ].filter(Boolean).join(' · ') || 'Civic Card on Tavvy' : [
-          cardData.company || '',
-          cardData.phone || '',
-          cardData.email || '',
-          cardData.city || '',
-        ].filter(Boolean).join(' · ') || 'Digital Business Card on Tavvy'} key="og:description" />
-        <meta property="og:type" content="profile" key="og:type" />
-        <meta property="og:url" content={`https://tavvy.com/${cardData.slug}`} key="og:url" />
-        <meta property="og:image" content={`https://tavvy.com/api/og/${cardData.slug}`} key="og:image" />
-        <meta property="og:image:width" content="1200" key="og:image:width" />
-        <meta property="og:image:height" content="630" key="og:image:height" />
-        <meta property="og:image:alt" content={isCivicCard
-          ? `${cardData.fullName}'s civic card on Tavvy — ${cardData.officeRunningFor || 'Political Card'}`
-          : `${cardData.fullName}'s digital business card on Tavvy`
-        } />
-        <meta name="twitter:card" content="summary_large_image" key="twitter:card" />
-        <meta name="twitter:title" content={isCivicCard
-          ? `${cardData.fullName}${cardData.partyName ? ` — ${cardData.partyName}` : ''}${cardData.ballotNumber ? ` | ${cardData.ballotNumber}` : ''}`
-          : `${cardData.fullName}${cardData.title ? ` — ${cardData.title}` : ''}`
-        } key="twitter:title" />
-        <meta name="twitter:description" content={isCivicCard ? [
-          cardData.officeRunningFor || '',
-          cardData.region || '',
-          cardData.campaignSlogan ? `"${cardData.campaignSlogan}"` : '',
-        ].filter(Boolean).join(' · ') || 'Civic Card on Tavvy' : [
-          cardData.company || '',
-          cardData.city || '',
-          cardData.description || '',
-        ].filter(Boolean).join(' · ') || 'Digital Business Card on Tavvy'} key="twitter:description" />
-        <meta name="twitter:image" content={`https://tavvy.com/api/og/${cardData.slug}`} key="twitter:image" />
-        <link rel="canonical" href={`https://tavvy.com/${cardData.slug}`} />
-        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
         <script
           type="application/ld+json"
@@ -1230,7 +1172,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                     : undefined,
                 }).filter(([, v]) => v !== undefined)
               )
-            ),
+            ).replace(/</g, '\\u003c'),
           }}
         />
         <style>{`
