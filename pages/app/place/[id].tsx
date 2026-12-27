@@ -1,3 +1,5 @@
+import { categoryName } from '../../../lib/categoryName';
+import { useReviewWord } from '../../../hooks/useCatalogCopy';
 import { isPlaceSaved, removeSavedPlace } from '../../../lib/savedPlaces';
 import PlaceLoading from '../../../components/PlaceLoading';
 import {serverSideTranslations} from 'next-i18next/serverSideTranslations';
@@ -48,7 +50,8 @@ export default function PlaceDetail({ placeShare }: { placeShare: PlaceShareMeta
 
 function PlaceDetailContent({resolvedPlaceId,placeShare}:{resolvedPlaceId?:string;placeShare:PlaceShareMetadata|null}) {
   const router = useRouter();
-  const copy = useReleaseCopy();
+  const copy = useReleaseCopy(), said = useReviewWord();
+  const tidy = (value: string) => said(value ? value[0].toUpperCase() + value.slice(1) : '');
   const { id } = router.query;
   const { user } = useAuth();
   const [data, setData] = useState<any>(null);
@@ -189,8 +192,8 @@ function PlaceDetailContent({resolvedPlaceId,placeShare}:{resolvedPlaceId?:strin
   if (!cruiseVenue) actions.push({ key: 'story', label: 'Add Story' });
   actions.push({ key: 'share', label: 'Share' });
 
-  const subcategoryLabel = typeof p.subcategory === 'string' ? p.subcategory.replace(/_/g, ' ') : p.subcategory;
-  const meta = cruiseVenue ? [cruiseVenue.kind.replace(/_/g,' '),cruiseVenue.ship_name,cruiseVenue.deck_label].filter(Boolean).join(' · ') : [subcategoryLabel || TYPE_LABEL[p.category] || 'Place', p.city, p.region].filter(Boolean).join(' · ');
+  const subcategoryLabel = typeof p.subcategory === 'string' ? categoryName(p.subcategory) : '';
+  const meta = cruiseVenue ? [cruiseVenue.kind.replace(/_/g,' '),cruiseVenue.ship_name,cruiseVenue.deck_label].filter(Boolean).join(' · ') : [tidy(subcategoryLabel || TYPE_LABEL[p.category] || 'Place'), [p.city, p.region].filter(Boolean).join(', ')].filter(Boolean).join(' · ');
   const directions = cruiseVenue ? undefined : p.latitude && p.longitude
     ? `https://www.google.com/maps/dir/?api=1&destination=${p.latitude},${p.longitude}`
     : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([p.name, p.street, p.city, p.region].filter(Boolean).join(' '))}`;
@@ -221,10 +224,8 @@ function PlaceDetailContent({resolvedPlaceId,placeShare}:{resolvedPlaceId?:strin
     // The short answer above is the only summary; all-time words here could contradict it.
     popular: [],
     info: [
-      ...(!cruiseVenue && (p.street || p.city) ? [{ icon: '📍', main: [p.street, p.city, p.region].filter(Boolean).join(', '), act: 'Directions', href: directions }] : []),
-      ...(p.openLine || hoursPairs.length ? [{ icon: '🕐', main: p.openLine || 'Hours', hours: hoursPairs.length ? hoursPairs : undefined }] : []),
-      ...(p.phone ? [{ icon: '📞', main: p.phone, href: `tel:${String(p.phone).replace(/[^0-9+]/g, '')}` }] : []),
-      { icon: '🏷️', main: [TYPE_LABEL[p.category] || 'Place', subcategoryLabel].filter(Boolean).join(' · ') },
+      ...(!cruiseVenue && (p.street || p.city) ? [{ icon: 'map', main: [p.street, p.city, p.region].filter(Boolean).join(', '), act: 'Directions', href: directions }] : []),
+      ...(p.openLine || hoursPairs.length ? [{ icon: 'clock', main: p.openLine || 'Hours', hours: hoursPairs.length ? hoursPairs : undefined }] : []),
     ],
     reviews: recentReviews,
     reviewsStatus: data.recentReviewsStatus,

@@ -1,5 +1,7 @@
+import { useRouter } from 'next/router';
 import React, { useId, useState } from 'react';
 import { useReleaseCopy } from '../hooks/useReleaseCopy';
+import { useReviewWord } from '../hooks/useCatalogCopy';
 import { useThemeContext } from '../contexts/ThemeContext';
 import PlaceAnswerView from './PlaceAnswerView';
 import { cardReviewRows, PlaceReviewSummary, ReviewTileKey, ReviewTopic } from '../lib/placeReviewSummary';
@@ -32,7 +34,7 @@ const Chevron = () => <svg className="chev" viewBox="0 0 24 24" width="15" heigh
  */
 export default function PlaceReviewGrid({ summary, mode = 'compact', selectedTopic, onSelect, onOpen, action }: ReviewSummaryProps) {
   const { theme, isDark } = useThemeContext();
-  const copy = useReleaseCopy();
+  const copy = useReleaseCopy(), spoken = useReviewWord(), { locale } = useRouter();
   const id = useId();
   const [expanded, setExpanded] = useState<string[]>([]);
   const [about, setAbout] = useState(false);
@@ -56,13 +58,13 @@ export default function PlaceReviewGrid({ summary, mode = 'compact', selectedTop
   const toneOf = (section: ReviewTileKey, topic: ReviewTopic): Tone => topic.tone === 'concern' ? 'concern' : SECTION_TONE[section] === 'neutral' && section !== 'main' ? 'neutral' : 'positive';
   const toggle = (key: string) => setExpanded(previous => previous.includes(key) ? previous.filter(item => item !== key) : [...previous, key]);
   const labelColor = (section: ReviewTileKey) => section === 'main' ? accent : theme.textSecondary;
-  const selectLabel = (topic: ReviewTopic) => `${topic.label}, ${topic.count} ${copy('people mentioned this')}. ${copy('See experiences')}`;
+  const selectLabel = (topic: ReviewTopic) => `${spoken(topic.label)}, ${topic.count} ${copy('people mentioned this')}. ${copy('See experiences')}`;
 
   const wordOf = (topic: ReviewTopic) => {
-    const olderDate = topic.lastReportedAt ? topic.lastReportedAt.slice(0, 10) : '';
+    const olderDate = topic.lastReportedAt ? new Date(topic.lastReportedAt).toLocaleDateString(locale, { month: 'short', year: 'numeric', timeZone: 'UTC' }) : '';
     return <span className="word">
       {topic.tone === 'concern' && <span className="mark" aria-hidden="true">!</span>}
-      {topic.label}
+      {spoken(topic.label)}
       {topic.older && <small className="older"> · {copy('Older report')}{olderDate ? ` · ${olderDate}` : ''}</small>}
     </span>;
   };
@@ -103,7 +105,7 @@ export default function PlaceReviewGrid({ summary, mode = 'compact', selectedTop
     {rows}
     {!!summary.practical?.length && <div className="review-row practical" data-review-practical="true">
       <span className="label" style={{ color: theme.textSecondary }}><span className="dot" aria-hidden="true" style={{ background: theme.textSecondary }} />{copy('Good to know')}</span>
-      <div className="chips">{summary.practical.map(item => <span key={item.label} className="chip" style={{ background: theme.surface, borderColor: theme.border, color: theme.textSecondary }}>{item.label}<b>{item.count}</b></span>)}</div>
+      <div className="chips">{summary.practical.map(item => <span key={item.label} className="chip" style={{ background: theme.surface, borderColor: theme.border, color: theme.textSecondary }}>{spoken(item.label)}<b>{item.count}</b></span>)}</div>
     </div>}
     <style jsx global>{`
       .tvr{color:${theme.text};text-align:start;min-width:0}.tvr .review-row{min-width:0}.tvr .review-row+.review-row{margin-top:6px}

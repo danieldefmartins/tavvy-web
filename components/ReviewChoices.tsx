@@ -3,6 +3,7 @@ import React, { useId, useState } from 'react';
 import { Check, ChevronDown, Search } from 'lucide-react';
 import { useThemeContext } from '../contexts/ThemeContext';
 import { useReleaseCopy } from '../hooks/useReleaseCopy';
+import { useReviewWord } from '../hooks/useCatalogCopy';
 import { EvidenceSubject } from '../lib/placeEvidence';
 import { SignalTapSelection } from '../lib/signalTapSelection';
 import { ComposerSignal, ReviewStep, reviewComposerSections, reviewChoiceIntensity, toggleComposerChoice, emphasizeComposerChoice, selectedReviewChoices, visibleReviewChoices, ComposerChoice } from '../lib/reviewComposer';
@@ -14,7 +15,7 @@ export default function ReviewChoices({ signals, subject, selected, onChange, di
   step?: ReviewStep;
 }) {
   const { theme, isDark } = useThemeContext();
-  const copy = useReleaseCopy();
+  const copy = useReleaseCopy(), spoken = useReviewWord();
   const id = useId();
   const [query, setQuery] = useState('');
   const [active, setActive] = useState<string | null>(null);
@@ -29,7 +30,7 @@ export default function ReviewChoices({ signals, subject, selected, onChange, di
     onChange(toggleComposerChoice(selected, choice));
   };
   const confirmHeadsUp = () => { if (!headsUpPrompt) return; try { localStorage.setItem(HEADS_UP_ACK_KEY, new Date().toISOString()); } catch {} onChange(toggleComposerChoice(selected, headsUpPrompt)); setHeadsUpPrompt(null); };
-  const sections = reviewComposerSections(signals, subject, query).filter(section => section.signals.length && (!step || !!query.trim() || section.key === step));
+  const sections = reviewComposerSections(signals, subject, query, spoken).filter(section => section.signals.length && (!step || !!query.trim() || section.key === step));
   const choices = selectedReviewChoices(signals, selected);
   const atLimit = Object.keys(selected).length >= maxSelections;
   const searching = !!query.trim();
@@ -52,7 +53,7 @@ export default function ReviewChoices({ signals, subject, selected, onChange, di
           <div className="choices">{visible.map(choice => {
             const intensity = reviewChoiceIntensity(selected, choice);
             return <button type="button" className={`choice ${intensity ? 'selected' : ''}`} key={choice.id} aria-pressed={!!intensity} disabled={disabled || (atLimit && !intensity)} onClick={() => pick(choice)}>
-              {intensity > 0 && <Check size={15} aria-hidden="true"/>}<span>{choice.label}</span>{intensity > 1 && <small>×{intensity}</small>}
+              {intensity > 0 && <Check size={15} aria-hidden="true"/>}<span>{spoken(choice.label)}</span>{intensity > 1 && <small>×{intensity}</small>}
             </button>;
           })}</div>
           {!searching && section.signals.length > 8 && <button type="button" className="more" disabled={disabled} aria-expanded={all} onClick={() => setExpanded(previous => all ? previous.filter(key => key !== section.key) : [...previous, section.key])}>{copy(all ? 'Show less' : 'More words')}</button>}
@@ -66,7 +67,7 @@ export default function ReviewChoices({ signals, subject, selected, onChange, di
     </div>}
     {step !== 'note' && !sections.length && <p role="status" className="help">{copy(searching ? 'No matching words. Your selections are kept.' : 'Review words are unavailable. Please try again.')}</p>}
     {atLimit && <p role="status" className="help">{copy('Selection limit reached. Remove a word to choose another.')}</p>}
-    {(!step || step === 'note') && choices.length > 0 && <details className="emphasis"><summary>{copy('Add emphasis (optional)')}</summary><p className="help">{copy('Emphasis describes your experience. It never counts as extra people.')}</p>{choices.map(choice => <div className="strength" key={choice.id}><span>{choice.label}</span><div role="group" aria-label={choice.label}>{[1, 2, 3].map(value => <button type="button" key={value} disabled={disabled} aria-pressed={reviewChoiceIntensity(selected, choice) === value} aria-label={`${choice.label} · ${value}`} onClick={() => onChange(emphasizeComposerChoice(selected, choice, value))}>{value}</button>)}</div></div>)}</details>}
+    {(!step || step === 'note') && choices.length > 0 && <details className="emphasis"><summary>{copy('Add emphasis (optional)')}</summary><p className="help">{copy('Emphasis describes your experience. It never counts as extra people.')}</p>{choices.map(choice => <div className="strength" key={choice.id}><span>{spoken(choice.label)}</span><div role="group" aria-label={spoken(choice.label)}>{[1, 2, 3].map(value => <button type="button" key={value} disabled={disabled} aria-pressed={reviewChoiceIntensity(selected, choice) === value} aria-label={`${choice.label} · ${value}`} onClick={() => onChange(emphasizeComposerChoice(selected, choice, value))}>{value}</button>)}</div></div>)}</details>}
     <style jsx>{`
       .headsup-note{margin:0 0 14px;padding:14px 16px;border-radius:14px;border:1px solid rgba(245,166,35,.45);background:rgba(245,166,35,.10)}.headsup-note h4{margin:0 0 6px;font-size:15px;color:${theme.text}}.headsup-note p{margin:0 0 12px;font-size:14px;line-height:1.5;color:${theme.textSecondary}}.headsup-actions{display:flex;gap:10px;justify-content:flex-end}.headsup-actions button{font:inherit;min-height:40px;padding:0 16px;border-radius:10px;cursor:pointer;border:1px solid ${theme.border};background:transparent;color:${theme.text}}.headsup-actions .primary{background:#8A05BE;border-color:#8A05BE;color:#fff;font-weight:600}
       .help{font-size:13px;line-height:20px;color:${theme.textSecondary};margin:0 0 14px}.search{display:flex;gap:9px;align-items:center;min-height:44px;padding:0 12px;margin-bottom:10px;border-radius:12px;background:${theme.surface};border:1px solid ${theme.border};color:${theme.textSecondary}}input{font:inherit;font-size:14px;width:100%;min-width:0;padding:11px 0;border:0;background:transparent;color:${theme.text};outline:none}.search:focus-within{outline:2px solid ${accent}}

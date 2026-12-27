@@ -9,6 +9,7 @@ import { FaInstagram, FaTiktok, FaYoutube, FaXTwitter } from 'react-icons/fa6';
 import AppLayout from '../../../components/AppLayout';
 import StepForm from '../../../components/StepForm';
 import { useAuth } from '../../../contexts/AuthContext';
+import { useReviewWord } from '../../../hooks/useCatalogCopy';
 import { useReleaseCopy } from '../../../hooks/useReleaseCopy';
 import { MyReviews, loadMyReviews } from '../../../lib/myReviews';
 import { listSavedPlaces } from '../../../lib/savedPlaces';
@@ -17,7 +18,7 @@ import { supabase } from '../../../lib/supabaseClient';
 const SOCIAL = [['instagram_url', 'Instagram', FaInstagram], ['tiktok_url', 'TikTok', FaTiktok], ['youtube_url', 'YouTube', FaYoutube], ['twitter_url', 'X', FaXTwitter]] as const;
 const web = (value: any) => typeof value === 'string' && /^https?:\/\//i.test(value) ? value : '';
 export default function ProfilePage() {
-  const copy = useReleaseCopy(), router = useRouter(), { user, loading: checking, signOut } = useAuth();
+  const copy = useReleaseCopy(), said = useReviewWord(), router = useRouter(), { user, loading: checking, signOut } = useAuth();
   const [person, setPerson] = useState<any>(null), [mine, setMine] = useState<MyReviews | null>(null), [saved, setSaved] = useState<number | null>(null), [failed, setFailed] = useState(false), [retry, setRetry] = useState(0), [all, setAll] = useState(false);
   useEffect(() => {
     let live = true; setPerson(null); setMine(null); setSaved(null); setFailed(false); if (!user) return;
@@ -42,7 +43,7 @@ export default function ProfilePage() {
         : !mine ? <p role="status" className="hint">{copy('Loading…')}</p>
         : !mine.reviews ? <p className="note">{copy('To see or change one, open the place you reviewed.')}</p>
         : !reviews.length ? <><p className="note">{copy('Been somewhere lately? A few taps tell the next person what to expect.')}</p><button type="button" className="main" onClick={() => void router.push('/app')}>{copy('Find a place')}</button></>
-        : <><div className="list">{shown.map(review => <div key={review.id} className="kept"><Link href={`/app/place/${review.placeId}`}><span className="pic">{review.photo ? <img src={review.photo} alt="" loading="lazy" /> : <IoLocationOutline size={24} />}</span><span className="tx"><b>{review.place}</b><small>{[day(review.date), ...review.signals.slice(0, 2).map(label => copy(label))].filter(Boolean).join(' · ')}</small>{review.note && <p>{review.note.length > 110 ? `${review.note.slice(0, 107)}…` : review.note}</p>}</span></Link></div>)}</div>{reviews.length > shown.length && <button type="button" className="text skip" onClick={() => setAll(true)}>{copy('Show all')}</button>}</>}
+        : <><div className="list">{shown.map(review => <div key={review.id} className="kept"><Link href={`/app/place/${review.placeId}`}><span className="pic">{review.photo ? <img src={review.photo} alt="" loading="lazy" /> : <IoLocationOutline size={24} />}</span><span className="tx"><b>{review.place}</b><small>{[day(review.date), ...review.signals.slice(0, 2).map(label => said(label))].filter(Boolean).join(' · ')}</small>{review.note && <p>{review.note.length > 110 ? `${review.note.slice(0, 107)}…` : review.note}</p>}</span></Link></div>)}</div>{reviews.length > shown.length && <button type="button" className="text skip" onClick={() => setAll(true)}>{copy('Show all')}</button>}</>}
       <button type="button" className="text skip" style={{ marginTop: 28 }} onClick={() => void leave()}>{copy('Sign out')}</button>
     </>}
   </section></StepForm></AppLayout>;

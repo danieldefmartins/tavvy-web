@@ -22,3 +22,4 @@ test('review history accepts real place ids', () => {
   const source = fs.readFileSync(path.join(root, 'pages/api/place/[id]/reviews.ts'), 'utf8'), pattern = source.match(/isUuid = \(id: string\) => (\/.*\/i)/)[1];
   assert.ok(new RegExp(pattern.slice(1, -2), 'i').test('368231ed-b7a6-42b2-a6c0-68bd9ed72d00'));
 });
+test('a failed review count is an error, not zero', async () => { const { loadMyReviews } = load('lib/myReviews.ts'); for (const answer of [{ data: null, error: { code: 'x' } }, { data: null, error: null }]) await assert.rejects(loadMyReviews(db({}, [], { get_my_place_review_count: answer })), error => !!error); });

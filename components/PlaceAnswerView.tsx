@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'next-i18next';
 import { useReleaseCopy } from '../hooks/useReleaseCopy';
+import { useReviewWord } from '../hooks/useCatalogCopy';
 import { useThemeContext } from '../contexts/ThemeContext';
 import type { AnswerFact, AnswerFactKind, AnswerNeed, PlaceAnswer } from '../lib/placeAnswer';
 import type { ReviewTileKey, ReviewTopic } from '../lib/placeReviewSummary';
@@ -24,7 +25,7 @@ export interface PlaceAnswerProps {
 /** What a place is about, and whether it suits you. Mirrors mobile components/PlaceAnswerView.tsx. */
 export default function PlaceAnswerView({ answer, variant, onOpen, action }: PlaceAnswerProps) {
   const { isDark } = useThemeContext();
-  const copy = useReleaseCopy();
+  const copy = useReleaseCopy(), spoken = useReviewWord();
   const { i18n } = useTranslation('common');
   const [wanted, setWanted] = useState<string[] | null>(null);
   const english = (i18n?.resolvedLanguage || i18n?.language || 'en').split('-')[0] === 'en';
@@ -32,15 +33,15 @@ export default function PlaceAnswerView({ answer, variant, onOpen, action }: Pla
   // The sentence is English grammar; other languages lead with the three facts.
   const sentence = english ? answer.sentence : undefined;
   const people = answer.people === 1 ? copy('1 person in the last 6 months') : fill('{{count}} people in the last 6 months', { count: answer.people });
-  const said = (topic: ReviewTopic) => fill('{{count}} of {{total}} said “{{word}}”', { count: topic.count, total: answer.people, word: topic.label });
+  const said = (topic: ReviewTopic) => fill('{{count}} of {{total}} said “{{word}}”', { count: topic.count, total: answer.people, word: spoken(topic.label) });
   const palette = isDark ? DARK : LIGHT;
   const vars = Object.fromEntries(Object.entries(palette).map(([key, value]) => [`--pa-${key}`, value])) as React.CSSProperties;
 
   const fact = ({ kind, section, topic }: AnswerFact) => {
-    const label = `${copy(TITLE[kind])}: ${topic.label}. ${said(topic)}`;
+    const label = `${copy(TITLE[kind])}: ${spoken(topic.label)}. ${said(topic)}`;
     const inner = variant === 'card'
-      ? <><Icon kind={kind} size={15} /><span>{topic.label}</span></>
-      : <><span className="pa-icon"><Icon kind={kind} size={22} /></span><span className="pa-text"><small>{copy(TITLE[kind])}</small><b>{topic.label}</b></span><span className="pa-count"><b>{topic.count}</b><small>{fill('of {{count}}', { count: answer.people })}</small></span></>;
+      ? <><Icon kind={kind} size={15} /><span>{spoken(topic.label)}</span></>
+      : <><span className="pa-icon"><Icon kind={kind} size={22} /></span><span className="pa-text"><small>{copy(TITLE[kind])}</small><b>{spoken(topic.label)}</b></span><span className="pa-count"><b>{topic.count}</b><small>{fill('of {{count}}', { count: answer.people })}</small></span></>;
     return onOpen
       ? <button type="button" key={kind} className={`pa-fact ${kind}`} data-answer-fact={kind} aria-label={label} onClick={event => { event.stopPropagation(); onOpen(section, topic); }}>{inner}</button>
       : <span key={kind} className={`pa-fact ${kind}`} data-answer-fact={kind}>{variant === 'card' && <span className="pa-sr">{copy(TITLE[kind])}: </span>}{inner}</span>;

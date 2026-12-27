@@ -68,8 +68,10 @@ export function reviewChoiceCount(signals: ComposerSignal[], selection: SignalTa
 }
 
 /** A neutral first section. Both praise and concerns are visible before expansion. */
-export function reviewComposerSections(signals: ComposerSignal[], subject?: EvidenceSubject, query = ''): ComposerSection[] {
-  const filtered = reviewComposerChoices(signals).filter(choice => choice.sources.some(signal => matchesSignalSearch(signal, query)));
+export function reviewComposerSections(signals: ComposerSignal[], subject?: EvidenceSubject, query = '', spoken: (label: string) => string = label => label): ComposerSection[] {
+  // People search in their own language as well as in English.
+  const typed = query.trim().toLocaleLowerCase(), local = (label: string) => !!typed && spoken(label).toLocaleLowerCase().includes(typed);
+  const filtered = reviewComposerChoices(signals).filter(choice => choice.sources.some(signal => matchesSignalSearch(signal, query) || local(signal.label)));
   const main = filtered.filter(choice => choice.sources.some(signal => isCoreSignal(subject, signal)));
   const mainIds = new Set(main.map(signal => signal.id));
   const praise = main.filter(signal => signal.signal_type !== 'heads_up');

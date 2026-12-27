@@ -13,6 +13,9 @@ import { coreForCategory, secondaryGoodSignals } from '../lib/placeEvidence';
 import { buildPlaceReviewSummary } from '../lib/placeReviewSummary';
 import PlaceReviewGrid from './PlaceReviewGrid';
 import { useReleaseCopy } from '../hooks/useReleaseCopy';
+import { useReviewWord } from '../hooks/useCatalogCopy';
+import { dayWord, openWords, rangeWords } from '../lib/hoursWords';
+import { useRouter } from 'next/router';
 
 // dark/light palette for the place screen surfaces
 function usePalette() {
@@ -91,6 +94,10 @@ function Glyph({ name, color = '#fff', size = 26 }: { name: string; color?: stri
   const s = { fill: 'none', stroke: color, strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
   const sv = (children: React.ReactNode) => <svg viewBox="0 0 24 24" width={size} height={size}>{children}</svg>;
   switch (name) {
+    case 'back':
+      return sv(<path d="M15 5l-7 7 7 7" {...s} strokeWidth={2.4} />);
+    case 'clock':
+      return sv(<><circle cx="12" cy="12" r="9" {...s} /><path d="M12 7v5l3.5 2" {...s} /></>);
     case 'phone': case 'whatsapp':
       return sv(<path d="M6.5 10.8c1.4 2.8 3.9 5.3 6.7 6.7l2.1-2.1c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.5.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C11.5 21 3 12.5 3 2 3 1.4 3.4 1 4 1h3.5c.6 0 1 .4 1 1 0 1.2.2 2.4.6 3.5.1.4 0 .8-.2 1l-2.4 2.3z" fill={color} />);
     case 'website':
@@ -180,17 +187,17 @@ function Row({ s, max }: { s: Sig; max: number }) {
 }
 
 export function Reviewer({ r, allowSafety }: { r: Review; allowSafety?:boolean }) {
-  const t = usePalette();
+  const t = usePalette(), copy = useReleaseCopy(), said = useReviewWord(), { locale } = useRouter();
   // Chip text takes the category tone so a review reads with the same colors as the summary above it.
   const tone = { good: t.isDark ? '#58D9DE' : '#067A80', vibe: t.isDark ? '#D9B6FF' : '#74209A', headsup: t.isDark ? '#FFD38A' : '#885000' };
   return (
     <div className="rv">
       <div className="rv-av" style={{ background: r.color }}>{r.initial}</div>
       <div className="rv-body">
-        <div className="rv-top"><span className="rv-name">{r.name}</span><span className="rv-when">{r.createdAt ? reviewDateLabel(r.createdAt,r.dateSource) : r.when}{r.isEdit ? ' · Edited' : ''}</span></div>
+        <div className="rv-top"><span className="rv-name">{r.name === 'Tavvy member' ? copy(r.name) : r.name}</span><span className="rv-when">{r.createdAt ? reviewDateLabel(r.createdAt,r.dateSource,locale) : r.when}{r.isEdit ? ` · ${copy('Edited')}` : ''}</span></div>
         <div className="rv-sigs">
           {r.signals.map((s, i) => { const c = CAT[s.category];
-            return <span className="rv-chip" key={i} style={{ background: c.tint, color: tone[s.category], borderColor: c.border }}>{s.category === 'headsup' && <span className="rv-mark" aria-hidden="true">!</span>}{s.label}</span>; })}
+            return <span className="rv-chip" key={i} style={{ background: c.tint, color: tone[s.category], borderColor: c.border }}>{s.category === 'headsup' && <span className="rv-mark" aria-hidden="true">!</span>}{said(s.label)}</span>; })}
         </div>
         {r.text && <p className="rv-note">{r.text}</p>}
         {allowSafety && r.id && <div className="rv-safety"><ContentSafetyActions kind="place_review" contentId={r.id} compact /></div>}
@@ -201,11 +208,11 @@ export function Reviewer({ r, allowSafety }: { r: Review; allowSafety?:boolean }
         .rv-av { flex: none; width: 38px; height: 38px; border-radius: 50%; color: #fff; font-weight: 800; font-size: 15px; display: flex; align-items: center; justify-content: center; }
         .rv-body { flex: 1; min-width: 0; }
         .rv-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-        .rv-name { font-size: 15px; font-weight: 800; color: ${t.text}; }
-        .rv-note { margin: 9px 0 0; color: ${t.text2}; font-size: 14.5px; line-height: 1.55; white-space: pre-wrap; }
-        .rv-when { font-size: 12.5px; color: ${t.text2}; flex: none; }
+        .rv-name { font-size: 17px; font-weight: 800; color: ${t.text}; }
+        .rv-note { margin: 9px 0 0; color: ${t.text}; font-size: 17px; line-height: 1.55; white-space: pre-wrap; }
+        .rv-when { font-size: 14px; color: ${t.text2}; flex: none; }
         .rv-sigs { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
-        .rv-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 700; padding: 5px 10px; border-radius: 20px; border: 1px solid; }
+        .rv-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 600; padding: 5px 10px; border-radius: 20px; border: 1px solid; }
         .rv-mark { display: inline-flex; align-items: center; justify-content: center; width: 13px; height: 13px; border-radius: 50%; background: #F5A623; color: #17013A; font-size: 9.5px; font-weight: 900; line-height: 1; }
         .rv-safety { display: flex; justify-content: flex-end; }
       `}</style>
@@ -216,7 +223,9 @@ export function Reviewer({ r, allowSafety }: { r: Review; allowSafety?:boolean }
 const EXTERNAL = ['website', 'instagram', 'tiktok', 'youtube', 'facebook', 'whatsapp'];
 
 export default function PlaceScreen({ config, hrefs, onAddReview, onBack, onSave, saved, saveMessage }: { config: PlaceConfig; hrefs?: Record<string, string>; onAddReview?: () => void; onBack?: () => void; onSave?: () => void; saved?: boolean; saveMessage?: string }) {
-  const copy = useReleaseCopy();
+  const copy = useReleaseCopy(), said = useReviewWord(), { locale } = useRouter();
+  // Every fixed label passes through here; names, notes and addresses never do.
+  const kind = (value: string) => { return said(value ? value[0].toUpperCase() + value.slice(1) : ''); };
   const [failedPhotos, setFailedPhotos] = useState<string[]>([]);
   const imagePlace = { id: config.placeId || config.name, category: config.reviewSubject?.category || config.type, subcategory: config.reviewSubject?.subcategory, photo: config.photo, photos: config.gallery };
   const realHero = realPlacePhotos(imagePlace).find(url => !failedPhotos.includes(url));
@@ -260,6 +269,8 @@ export default function PlaceScreen({ config, hrefs, onAddReview, onBack, onSave
   const [selectedSummary, setSelectedSummary] = useState<'main' | 'good' | 'vibe' | 'headsup' | null>(null);
   useEffect(() => { setSelectedTopic(null); setSelectedSummary(null); }, [hrefs?.share, config.name, config.meta]);
   const [reviewPeriod, setReviewPeriod] = useState<'recent' | 'all'>('recent');
+  // Only older reviews? Start on All time instead of showing an empty list.
+  useEffect(() => { const dated = config.reviews.filter(r => r.createdAt); if (dated.length && !dated.some(r => Date.parse(r.createdAt!) >= Date.now() - 180 * 86400000)) setReviewPeriod('all'); }, [config.reviews.length, config.placeId]);
   const [withNotes, setWithNotes] = useState(false);
   const [sortOldest, setSortOldest] = useState(false);
   const [reviewsShown, setReviewsShown] = useState(10);
@@ -268,13 +279,13 @@ export default function PlaceScreen({ config, hrefs, onAddReview, onBack, onSave
     try {
       const shareUrl = hrefs?.share || document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href || window.location.href.split(/[?#]/)[0];
       if (navigator.share) await navigator.share({ title: config.name, url: shareUrl });
-      else { await navigator.clipboard.writeText(shareUrl); setShareMessage('Link copied'); }
-    } catch (error) { if ((error as Error).name !== 'AbortError') setShareMessage('Copy the address from your browser to share this place.'); }
+      else { await navigator.clipboard.writeText(shareUrl); setShareMessage(copy('Link copied')); }
+    } catch (error) { if ((error as Error).name !== 'AbortError') setShareMessage(copy('Copy the address from your browser to share this place.')); }
   };
   const mediaDialogRef = useRef<HTMLDivElement>(null);
   const [selectedMedia, setSelectedMedia] = useState<{ url: string; type: string; caption: string } | null>(null);
   const hasStories = !!config.stories?.length;
-  const openStories = () => { const story = config.stories?.[0]; if (story) setSelectedMedia({ url: story.media_url, type: story.media_type, caption: story.caption || 'Place story' }); };
+  const openStories = () => { const story = config.stories?.[0]; if (story) setSelectedMedia({ url: story.media_url, type: story.media_type, caption: story.caption || copy('Story') }); };
   useEffect(() => {
     if (!selectedMedia) return;
     const previousFocus = document.activeElement as HTMLElement | null;
@@ -333,22 +344,22 @@ export default function PlaceScreen({ config, hrefs, onAddReview, onBack, onSave
         </div>
         <div className="hero-scrim" />
         {!realHero && <span className="hero-illustration">{copy('Category illustration')}</span>}
-        <button className="icon-btn back" aria-label="Back" onClick={handleBack}>‹</button>
+        <button className="icon-btn back" aria-label={copy('Back')} onClick={handleBack}><Glyph name="back" color="#17013A" size={22} /></button>
         {heroPhotos.length > 1 && <div className="hero-nav" aria-label={copy('Photos')}>
-          <button type="button" className="hero-step" aria-label="Previous photo" disabled={heroCurrent === 0} onClick={() => stepHero(-1)}>‹</button>
+          <button type="button" className="hero-step" aria-label={copy('Previous photo')} disabled={heroCurrent === 0} onClick={() => stepHero(-1)}>‹</button>
           <span className="hero-count" aria-live="polite">{heroCurrent + 1} / {heroPhotos.length}</span>
-          <button type="button" className="hero-step" aria-label="Next photo" disabled={heroCurrent === heroPhotos.length - 1} onClick={() => stepHero(1)}>›</button>
+          <button type="button" className="hero-step" aria-label={copy('Next photo')} disabled={heroCurrent === heroPhotos.length - 1} onClick={() => stepHero(1)}>›</button>
         </div>}
         {hasMedia && <button type="button" className="hero-more" onClick={() => selectTab('media')}>{copy('View all photos')} →</button>}
         <div className="hero-text">
-          <span className="type-pill">{config.type}{subcategoryLabel && <> · {subcategoryLabel}</>}</span>
+          <span className="type-pill">{kind(config.type)}</span>
           <h1 className="name">{config.name}</h1>
-          <p className="meta">{config.meta}{config.openLine && <> · <span className="open">{config.openLine}</span></>}</p>
+          <p className="meta">{config.meta}{config.openLine && <> · <span className={/^Open/.test(config.openLine) ? 'open' : ''}>{openWords(config.openLine, copy, locale)}</span></>}</p>
         </div>
       </div>
 
       <div className="sheet">
-        <nav className="quickbar" aria-label="Place actions">
+        <nav className="quickbar" aria-label={copy('Place actions')}>
           <div className="bar-scroll">
             {([
               ['phone','Phone','phone'],['address','Address','map'],['website','Website','website'],['stories','Stories','story'],
@@ -356,46 +367,46 @@ export default function PlaceScreen({ config, hrefs, onAddReview, onBack, onSave
               ['ecard','eCard','ecard'],
             ] as const).filter(([key])=>key==='stories' ? hasStories : !!hrefs?.[key]).map(([key,label,icon])=> key==='stories'
               /* Stories sit next to Website; the rotating ring in the logo colours says a story is waiting, like Instagram. */
-              ? <button className="bi" type="button" key={key} onClick={openStories} aria-label="Stories"><span className="story-ring" aria-hidden="true"><span className="bi-ic"><Glyph name={icon} color={t.text} size={23}/></span></span><span className="bi-lbl">{label}</span></button>
-              : <a className="bi" key={key} href={hrefs![key]} target={hrefs![key].startsWith('http')?'_blank':undefined} rel={hrefs![key].startsWith('http')?'noopener noreferrer':undefined} aria-label={label}>
-              <span className="bi-ic"><Glyph name={icon} color={t.text} size={23}/></span><span className="bi-lbl">{label}</span>
+              ? <button className="bi" type="button" key={key} onClick={openStories} aria-label={copy('Stories')}><span className="story-ring" aria-hidden="true"><span className="bi-ic"><Glyph name={icon} color={t.text} size={23}/></span></span><span className="bi-lbl">{copy(label)}</span></button>
+              : <a className="bi" key={key} href={hrefs![key]} target={hrefs![key].startsWith('http')?'_blank':undefined} rel={hrefs![key].startsWith('http')?'noopener noreferrer':undefined} aria-label={copy(label)}>
+              <span className="bi-ic"><Glyph name={icon} color={t.text} size={23}/></span><span className="bi-lbl">{copy(label)}</span>
             </a>)}
-            <button className="bi" type="button" onClick={sharePlace} aria-label="Share place"><span className="bi-ic"><Glyph name="share" color={t.text} size={23}/></span><span className="bi-lbl">Share</span></button>
-            {onSave && <button className="bi" type="button" onClick={onSave} aria-label={saved?'Remove saved place':'Save place'} aria-pressed={!!saved}><span className="bi-ic"><Glyph name="save" color={saved?'#E24A72':t.text} size={23}/></span><span className="bi-lbl">{saved?'Saved':'Save'}</span></button>}
+            <button className="bi" type="button" onClick={sharePlace} aria-label={copy('Share')}><span className="bi-ic"><Glyph name="share" color={t.text} size={23}/></span><span className="bi-lbl">{copy('Share')}</span></button>
+            {onSave && <button className="bi" type="button" onClick={onSave} aria-label={copy(saved?'Saved':'Save')} aria-pressed={!!saved}><span className="bi-ic"><Glyph name="save" color={saved?'#E24A72':t.text} size={23}/></span><span className="bi-lbl">{copy(saved?'Saved':'Save')}</span></button>}
           </div>
           {shareMessage && <span role="status" className="share-status">{shareMessage}</span>}
-          {saveMessage && <span role="status" className="share-status">{saveMessage}</span>}
+          {saveMessage && <span role="status" className="share-status">{copy(saveMessage)}</span>}
         </nav>
-        <nav className="place-tabs" aria-label="Place sections">
+        <nav className="place-tabs" aria-label={copy('Place sections')}>
           {[...availableTabs, ...(hasMenu ? ['menu' as PlaceTab] : [])].map(tab => tab === 'menu' && fullMenuHref
-            ? <a key={tab} className="place-tab" href={fullMenuHref}>{config.type === 'Hotel' ? 'Rooms' : 'Tavvy Menu'}</a>
-            : <button key={tab} type="button" className={activeTab === tab ? 'place-tab selected' : 'place-tab'} aria-current={activeTab === tab ? 'page' : undefined} onClick={() => selectTab(tab)}>{tab === 'media' ? 'Photos & Stories' : tab === 'reviews' ? copy('Reviews') : tab === 'menu' ? (config.type === 'Hotel' ? 'Rooms' : 'Tavvy Menu') : 'Overview'}</button>)}
+            ? <a key={tab} className="place-tab" href={fullMenuHref}>{copy(config.type === 'Hotel' ? 'Rooms' : 'Menu')}</a>
+            : <button key={tab} type="button" className={activeTab === tab ? 'place-tab selected' : 'place-tab'} aria-current={activeTab === tab ? 'page' : undefined} onClick={() => selectTab(tab)}>{copy(tab === 'media' ? 'Photos' : tab === 'reviews' ? 'Reviews' : tab === 'menu' ? (config.type === 'Hotel' ? 'Rooms' : 'Menu') : 'Overview')}</button>)}
         </nav>
 
-        {activeTab === 'overview' && <section className="section review-teaser" aria-label="Tavvy review summary">
+        {activeTab === 'overview' && <section className="section review-teaser" aria-label={copy('Reviews')}>
           {/* The short answer is the heading here; no second title above it. */}
-          <PlaceReviewGrid mode="answer" summary={reviewSummary} onOpen={(section, topic) => openReviews(topic.label, section)} action={<button type="button" className="text-link" onClick={() => openReviews()}>{copy('See experiences')} →</button>} />
+          <PlaceReviewGrid mode="answer" summary={reviewSummary} onOpen={(section, topic) => openReviews(topic.label, section)} action={<button type="button" className="text-link" onClick={() => openReviews()}>{copy('See all reviews')} →</button>} />
         </section>}
 
 
         {activeTab === 'overview' && !!(config.description || config.popular?.length) && <div className="section">
-          <div className="tp-head"><span className="tp-badge">✦ Tavvy Places</span></div>
+          <h2 className="section-title">{copy('About')}</h2>
           {config.description && <p className="about">{config.description}</p>}
           {config.popular?.length > 0 && <div className="tags"><span className="tags-label">{config.popularLabel}</span>{config.popular.map((t, i) => <span className="tag" key={i}>{t}</span>)}</div>}
         </div>}
 
         {activeTab === 'overview' && <div className="divider" />}
         {activeTab === 'overview' && <div className="section">
-          <h2 className="section-title">Location & hours</h2>
+          <h2 className="section-title">{copy('Where and when')}</h2>
           <div className="info">
             {config.info.filter(r=>!r.href?.startsWith('tel:')).map((r, i) => {
               const content = <>
-                <span className="info-ic">{r.icon}</span>
+                <span className="info-ic">{/^[a-z]+$/.test(r.icon) ? <Glyph name={r.icon} color={t.text2} size={21} /> : r.icon}</span>
                 <span className="info-mid">
-                  <span className="info-main">{r.main}</span>
-                  {r.hours && hoursOpen === i && <span className="hours">{r.hours.map(([d, h], j) => <span className="hr" key={j}><span>{d}</span><span>{h}</span></span>)}</span>}
+                  <span className="info-main">{r.icon === 'clock' ? openWords(r.main, copy, locale) : r.main}</span>
+                  {r.hours && hoursOpen === i && <span className="hours">{r.hours.map(([d, h], j) => <span className="hr" key={j}><span>{dayWord(d, locale)}</span><span>{rangeWords(h, copy, locale)}</span></span>)}</span>}
                 </span>
-                {r.act && <span className="info-act">{r.act}</span>}
+                {r.act && <span className="info-act">{copy(r.act)}</span>}
                 {r.hours && <span className={`chev ${hoursOpen === i ? 'up' : ''}`}>⌄</span>}
               </>;
               return r.href ? <a className="info-row" href={r.href} key={i} target={r.href.startsWith('http') ? '_blank' : undefined} rel={r.href.startsWith('http') ? 'noopener noreferrer' : undefined}>{content}</a>
@@ -407,48 +418,48 @@ export default function PlaceScreen({ config, hrefs, onAddReview, onBack, onSave
 
 
         {activeTab === 'overview' && hasOrderAndPay && <div className="section">
-          <div className="section-head"><h2 className="section-title">Order & pay</h2></div>
+          <div className="section-head"><h2 className="section-title">{copy('Order and pay')}</h2></div>
           {Object.keys(config.deliveryLinks||{}).length>0 && <div className="demo-links">{deliveryPlatforms.filter(p=>config.deliveryLinks?.[p.key]).map(p=><a key={p.key} href={config.deliveryLinks![p.key]} target="_blank" rel="noopener noreferrer">{p.label} ↗</a>)}</div>}
-          {paymentFacts.length>0 && <div className="tags" style={{ marginTop: 10 }}><span className="tags-label">{copy('Good to know')}</span>{paymentFacts.map(item => <span className="tag" key={item.label}>{item.label} · {item.count}</span>)}</div>}
+          {paymentFacts.length>0 && <div className="tags" style={{ marginTop: 10 }}><span className="tags-label">{copy('Good to know')}</span>{paymentFacts.map(item => <span className="tag" key={item.label}>{said(item.label)} · {item.count}</span>)}</div>}
         </div>}
 
-        {activeTab === 'reviews' && <section className="section review-summary" aria-label="Tavvy review summary">
+        {activeTab === 'reviews' && <section className="section review-summary" aria-label={copy('Reviews')}>
           <div className="section-head"><h2 className="section-title">{copy('Reviews')}</h2></div>
           <PlaceReviewGrid mode="full" summary={reviewSummary} selectedTopic={selectedTopic} onSelect={(section, topic) => { setSelectedSummary(section); setSelectedTopic(selectedTopic === topic.label ? null : topic.label); }} />
         </section>}
 
         {activeTab === 'reviews' && <div className="section overview-reviews">
-          <div className="section-head"><h2 className="section-title">Recent reviews</h2></div>
+          <div className="section-head"><h2 className="section-title">{copy('Recent reviews')}</h2></div>
           {/* Filters: a selected word (from the rows above), the evidence period, comments only, and order. */}
           <div className="review-filters" role="group" aria-label={copy('Filters')}>
-            {selectedTopic && <button type="button" className="chip on" onClick={() => { setSelectedSummary(null); setSelectedTopic(null); }} aria-label={`${selectedTopic} · ${copy('All experiences')}`}>{selectedTopic} ✕</button>}
+            {selectedTopic && <button type="button" className="chip on" onClick={() => { setSelectedSummary(null); setSelectedTopic(null); }} aria-label={`${selectedTopic} · ${copy('All experiences')}`}>{said(selectedTopic)} ×</button>}
             {hasReviewDates && <button type="button" className={`chip ${reviewPeriod === 'recent' ? 'on' : ''}`} aria-pressed={reviewPeriod === 'recent'} onClick={() => setReviewPeriod('recent')}>{copy('Last 6 months')}</button>}
             {hasReviewDates && <button type="button" className={`chip ${reviewPeriod === 'all' ? 'on' : ''}`} aria-pressed={reviewPeriod === 'all'} onClick={() => setReviewPeriod('all')}>{copy('All time')}</button>}
             <button type="button" className={`chip ${withNotes ? 'on' : ''}`} aria-pressed={withNotes} onClick={() => setWithNotes(value => !value)}>{copy('With comments')}</button>
             {hasReviewDates && <button type="button" className="chip" onClick={() => setSortOldest(value => !value)}>{copy(sortOldest ? 'Oldest first' : 'Newest first')} ⇅</button>}
           </div>
           <p className="review-note" role="status">{copy('{{shown}} of {{total}} reviews').replace('{{shown}}', String(Math.min(reviewsShown, filteredReviews.length))).replace('{{total}}', String(filteredReviews.length))}</p>
-          {config.reviewsStatus === 'unavailable' ? <p className="review-note" role="status">Reviews could not be loaded. Please try again later.</p>
-            : config.reviews.length === 0 ? <p className="review-note">No reviews yet. Be the first to share what you experienced.</p>
+          {config.reviewsStatus === 'unavailable' ? <p className="review-note" role="status">{copy('We could not load this. Check your internet and try again.')}</p>
+            : config.reviews.length === 0 ? <p className="review-note">{copy('No reviews yet. Yours can be the first.')}</p>
             : filteredReviews.length === 0 ? <p className="review-note">{copy('No matching experiences in the recent preview. Open all reviews to explore the history.')}</p>
             : filteredReviews.slice(0, reviewsShown).map((review, i) => <Reviewer key={review.id || i} r={review} allowSafety={!config.demo} />)}
           {filteredReviews.length > reviewsShown && <button className="more" onClick={() => setReviewsShown(value => value + 10)}>{copy('Show more reviews')}</button>}
-          {config.reviewsHref && <a className="more" href={config.reviewsHref}>See all reviews →</a>}
+          {config.reviewsHref && <a className="more" href={config.reviewsHref}>{copy('See all reviews')}</a>}
         </div>}
 
         {activeTab === 'media' && <div className="media-section" id="demo-photos">
-          <div className="section-head"><span className="section-title">{config.mediaHeading || 'See the food & vibe'}</span></div>
-          {config.photosStatus==='unavailable'?<p className="review-note" role="status">Photos could not be loaded. Please try again later.</p>:!hasMedia && <p className="review-note">{config.mediaEmptyMessage || 'No photos or stories to show. Share a first look at this place.'}</p>}
+          <div className="section-head"><span className="section-title">{config.mediaHeading || copy('Photos')}</span></div>
+          {config.photosStatus==='unavailable'?<p className="review-note" role="status">{copy('We could not load this. Check your internet and try again.')}</p>:!hasMedia && <p className="review-note">{config.mediaEmptyMessage || copy('No photos yet. Been here? Show people what it looks like.')}</p>}
           <div className="media-scroll">
-            {(config.gallery || []).slice(0, 6).map((url, i) => <figure key={`${url}-${i}`}><button className="media-open" onClick={() => setSelectedMedia({ url, type: 'image', caption: `Place photo ${i + 1}` })}><img src={url} alt={`${config.name} photo ${i + 1}`} /></button><figcaption>Place photo</figcaption>{!config.demo && config.photoEntries?.find(photo=>photo.url===url)?.id && <ContentSafetyActions kind="place_photo" contentId={config.photoEntries.find(photo=>photo.url===url)!.id}/>}</figure>)}
+            {(config.gallery || []).slice(0, 6).map((url, i) => <figure key={`${url}-${i}`}><button className="media-open" onClick={() => setSelectedMedia({ url, type: 'image', caption: config.name })}><img src={url} alt={`${config.name} photo ${i + 1}`} /></button>{!config.demo && config.photoEntries?.find(photo=>photo.url===url)?.id && <ContentSafetyActions kind="place_photo" contentId={config.photoEntries.find(photo=>photo.url===url)!.id}/>}</figure>)}
             {(config.stories || []).map(story => <figure key={story.id}>
               {!config.demo&&<ContentSafetyActions kind="story" contentId={story.id}/>}
 
-              <button className="media-open" onClick={() => setSelectedMedia({ url: story.media_url, type: story.media_type, caption: story.caption || 'Place story' })}>{story.media_type === 'video' ? <video src={story.media_url} preload="metadata" /> : <img src={story.media_url} alt={story.caption || `${config.name} story`} />}</button>
-              <figcaption>{story.story_kind==='owner_highlight'?'From the restaurant':'Guest story'} · {new Date(story.created_at).toLocaleDateString()}{story.caption ? ` · ${story.caption}` : ''}</figcaption>
+              <button className="media-open" onClick={() => setSelectedMedia({ url: story.media_url, type: story.media_type, caption: story.caption || copy('Story') })}>{story.media_type === 'video' ? <video src={story.media_url} preload="metadata" /> : <img src={story.media_url} alt={story.caption || `${config.name} story`} />}</button>
+              <figcaption>{copy(story.story_kind==='owner_highlight'?'From the owner':'From a visitor')} · {new Date(story.created_at).toLocaleDateString(locale)}{story.caption ? ` · ${story.caption}` : ''}</figcaption>
             </figure>)}
           </div>
-          {hrefs?.story && <a className="more" href={hrefs.story}>Add your story →</a>}
+          {hrefs?.story && <a className="more" href={hrefs.story}>{copy('Add a photo or video')}</a>}
           {config.mediaNotice && <p className="review-note">{config.mediaNotice}</p>}
         </div>}
 
@@ -472,7 +483,7 @@ export default function PlaceScreen({ config, hrefs, onAddReview, onBack, onSave
         ))}
 
         {activeTab === 'menu' && config.demoMenu && <div className="section" id="demo-menu">
-          <div className="section-head"><span className="section-title">Menu</span></div>
+          <div className="section-head"><span className="section-title">{copy('Menu')}</span></div>
           {config.demoMenu.map(item => <div className="demo-menu-row" key={item.name}><div><strong>{item.name}</strong><p>{item.description}</p></div><b>{item.price}</b></div>)}
         </div>}
         {activeTab === 'overview' && config.demoCard && <div className="section demo-ecard" id="demo-ecard">
@@ -483,9 +494,9 @@ export default function PlaceScreen({ config, hrefs, onAddReview, onBack, onSave
         </div>}
         {/* Phone, website, directions, reserve, order, eCard and share are already the icon row, so they are not repeated here. */}
         {activeTab === 'overview' && ((!config.detailsContent && socialItems.length > 0) || hrefs?.owner) && <div className="section">
-          {!config.detailsContent && socialItems.length > 0 && <><h2 className="section-title">Follow</h2>
+          {!config.detailsContent && socialItems.length > 0 && <><h2 className="section-title">{copy('Follow')}</h2>
             <div className="demo-links">{socialItems.map(item=><a key={item.key} href={hrefs![item.key]} target="_blank" rel="noopener noreferrer">{item.label}</a>)}</div></>}
-          {hrefs?.owner && <p><a className="text-link" href={hrefs.owner}>Manage or claim this place →</a></p>}
+          {hrefs?.owner && <p><a className="text-link" href={hrefs.owner}>{copy('Is this your place?')}</a></p>}
         </div>}
 
         {activeTab === 'overview' && config.overviewContent}
@@ -493,20 +504,20 @@ export default function PlaceScreen({ config, hrefs, onAddReview, onBack, onSave
 
       </div>
       {selectedMedia && <div ref={mediaDialogRef} className="media-modal" role="dialog" aria-modal="true" aria-label={selectedMedia.caption} onClick={() => setSelectedMedia(null)}>
-        <button className="media-close" onClick={() => setSelectedMedia(null)} aria-label="Close media">×</button>
+        <button className="media-close" onClick={() => setSelectedMedia(null)} aria-label={copy('Close')}>×</button>
         <div onClick={event => event.stopPropagation()}>{selectedMedia.type === 'video' ? <video src={selectedMedia.url} controls autoPlay playsInline /> : <img src={selectedMedia.url} alt={selectedMedia.caption} />}<p>{selectedMedia.caption}</p></div>
       </div>}
 
       <div className="actionbar">
-        {hasMenu && <button className="act ghost" onClick={()=>selectTab('menu')}>{config.type === 'Hotel' ? 'Rooms' : 'Tavvy Menu'}</button>}
-        <button className="act primary" onClick={onAddReview} disabled={!!config.reviewDisabledReason || !onAddReview} aria-describedby={config.reviewDisabledReason ? 'review-disabled-reason' : undefined}>Add a review</button>
+        {hasMenu && <button className="act ghost" onClick={()=>selectTab('menu')}>{copy(config.type === 'Hotel' ? 'Rooms' : 'Menu')}</button>}
+        <button className="act primary" onClick={onAddReview} disabled={!!config.reviewDisabledReason || !onAddReview} aria-describedby={config.reviewDisabledReason ? 'review-disabled-reason' : undefined}>{copy('Add a review')}</button>
         {config.reviewDisabledReason && <small id="review-disabled-reason" role="status">{config.reviewDisabledReason}</small>}
       </div>
 
       <style jsx>{`
         .contact-actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:14px 0; }
         .contact-actions a,.contact-actions button { padding:14px; min-height:44px; border:1px solid ${t.border}; border-radius:12px; color:${t.text}; background:${t.soft}; text-decoration:none; font:inherit; font-size:14px; text-align:left; }
-        .text-link { color:${t.isDark ? '#4DDDE2' : '#00666C'}; font-weight:700; }
+        .text-link { color:${t.isDark ? '#d9a8f5' : '#6c2496'}; font-weight:700; }
         .support-title { font-size:14px; margin-top:20px; }
         .screen :focus-visible { outline:3px solid #8A05BE; outline-offset:3px; }
         .screen { max-width: 480px; margin: 0 auto; min-height: 100vh; background: ${t.bg}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; position: relative; padding-bottom: 92px; }
@@ -523,9 +534,9 @@ export default function PlaceScreen({ config, hrefs, onAddReview, onBack, onSave
         .hero-count { color: #fff; font-size: 12px; font-weight: 600; padding: 0 4px; font-variant-numeric: tabular-nums; }
         .hero-more { position: absolute; right: 16px; top: 22px; border: 0; border-radius: 20px; padding: 7px 12px; background: rgba(0,0,0,0.55); color: #fff; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
         .hero-illustration { top: 64px; }
-        .review-teaser .text-link { border: 0; background: none; font: inherit; font-size: 13px; cursor: pointer; padding: 0; }
+        .review-teaser .text-link { white-space: nowrap; border: 0; background: none; font: inherit; font-size: 16px; min-height: 44px; cursor: pointer; padding: 0; }
         .review-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 8px; }
-        .review-filters .chip { border: 1px solid ${t.border}; background: ${t.softer}; color: ${t.text}; border-radius: 20px; padding: 8px 12px; min-height: 40px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+        .review-filters .chip { border: 1px solid ${t.border}; background: ${t.softer}; color: ${t.text}; border-radius: 20px; padding: 8px 12px; min-height: 44px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
         .review-filters .chip.on { background: rgba(0,194,203,0.14); border-color: rgba(0,194,203,0.45); color: ${t.isDark ? '#58D9DE' : '#067A80'}; }
         .hero-illustration { position:absolute;top:20px;inset-inline-end:16px;max-width:65%;padding:5px 8px;border-radius:7px;background:rgba(0,0,0,.65);color:white;font-size:11px; }
         .hero-fallback { background: linear-gradient(135deg, #17013A 0%, #3a0a6b 50%, #8A05BE 100%); }
@@ -533,9 +544,9 @@ export default function PlaceScreen({ config, hrefs, onAddReview, onBack, onSave
         .icon-btn { position: absolute; top: 18px; width: 40px; height: 40px; border-radius: 50%; border: none; background: rgba(255,255,255,0.92); font-size: 22px; line-height: 1; color: #17013A; cursor: pointer; box-shadow: 0 2px 10px rgba(0,0,0,0.18); display: flex; align-items: center; justify-content: center; }
         .back { left: 16px; } .save { right: 16px; font-size: 19px; }
         .hero-text { position: absolute; left: 20px; right: 20px; bottom: 30px; }
-        .type-pill { display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: 0.4px; text-transform: uppercase; color: #fff; background: rgba(255,255,255,0.22); backdrop-filter: blur(4px); padding: 4px 10px; border-radius: 20px; margin-bottom: 9px; }
-        .name { color: #fff; font-size: 27px; font-weight: 800; margin: 0 0 2px; letter-spacing: -0.4px; text-shadow: 0 2px 12px rgba(0,0,0,0.45); }
-        .meta { color: rgba(255,255,255,0.92); font-size: 14px; margin: 0; text-shadow: 0 1px 8px rgba(0,0,0,0.45); }
+        .type-pill { display: inline-block; font-size: 14px; font-weight: 600; color: #fff; background: rgba(255,255,255,0.22); backdrop-filter: blur(4px); padding: 4px 10px; border-radius: 20px; margin-bottom: 9px; }
+        .name { color: #fff; font-size: 30px; font-weight: 800; margin: 0 0 2px; letter-spacing: -0.03em; text-shadow: 0 2px 12px rgba(0,0,0,0.45); }
+        .meta { color: rgba(255,255,255,0.92); font-size: 16px; margin: 0; text-shadow: 0 1px 8px rgba(0,0,0,0.45); }
         .open { color: #4ADE80; font-weight: 700; }
         .sheet { position: relative; margin-top: -22px; background: ${t.sheet}; border-radius: 26px 26px 0 0; padding: 22px 20px 8px; box-shadow: 0 -8px 24px rgba(0,0,0,0.12); }
         .review-summary { padding: 18px 0 5px; }
@@ -552,7 +563,7 @@ export default function PlaceScreen({ config, hrefs, onAddReview, onBack, onSave
         .summary-detail small { color: ${t.text2}; }
         .place-tabs { display: flex; overflow-x: auto; gap: 0; justify-content: space-between; margin: 18px -20px 0; padding: 0 20px; border-bottom: 1px solid ${t.border}; scrollbar-width: none; position: sticky; top: 0; z-index: 5; background: ${t.sheet}; }
         .place-tabs::-webkit-scrollbar { display: none; }
-        .place-tab { flex: 0 1 auto; padding: 13px 2px 11px; border: 0; border-bottom: 3px solid transparent; background: none; color: ${t.text2}; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+        .place-tab { flex: 0 1 auto; padding: 13px 2px 11px; border: 0; border-bottom: 3px solid transparent; background: none; color: ${t.text2}; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
         .place-tab.selected { color: ${t.text}; border-bottom-color: #8A05BE; }
         .overview-buttons { display: grid; gap: 9px; margin-top: 14px; }
         .overview-review-title { color: ${t.text}; font-size: 16px; margin: 18px 0 8px; }
@@ -585,7 +596,7 @@ export default function PlaceScreen({ config, hrefs, onAddReview, onBack, onSave
         .quickbar { margin: 0 -20px; padding: 14px 20px 16px; border-bottom: 1px solid ${t.divider}; }
         .bar-scroll { display: flex; gap: 16px; overflow-x: auto; scrollbar-width: none; }
         .bar-scroll::-webkit-scrollbar { display: none; }
-        .bi { flex: 0 0 auto; width: 68px; display: flex; flex-direction: column; align-items: center; gap: 7px; background: none; border: none; cursor: pointer; padding: 0; text-decoration: none; }
+        .bi { flex: 0 0 auto; min-width: 68px; display: flex; flex-direction: column; align-items: center; gap: 7px; background: none; border: none; cursor: pointer; padding: 0; font: inherit; line-height: 1.3; text-decoration: none; }
         .bi-ic { width: 50px; height: 50px; border-radius: 50%; background: ${t.pillBg}; display: flex; align-items: center; justify-content: center; }
         .story-ring { position: relative; width: 56px; height: 56px; margin: -3px -3px -1.5px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
 .story-ring::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 0deg, #00AAB4, #8A05BE, #58D9DE, #00AAB4); animation: tvring 3s linear infinite; }
@@ -593,14 +604,14 @@ export default function PlaceScreen({ config, hrefs, onAddReview, onBack, onSave
 .story-ring .bi-ic { position: relative; z-index: 1; }
 @keyframes tvring { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .story-ring::before { animation: none; } }
-.bi-lbl { font-size: 11px; font-weight: 600; color: ${t.text2}; white-space: nowrap; }
+.bi-lbl { font-size: 13px; font-weight: 600; color: ${t.text2}; white-space: nowrap; }
         .share-status { display:block; margin-top:8px; font-size:12px; color:${t.text2}; }
         .section { padding: 16px 0 16px; }
         .section-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
         .section-title { font-size: 19px; font-weight: 800; color: ${t.text}; letter-spacing: -0.2px; }
         .section-sub { font-size: 12.5px; font-weight: 600; color: ${t.text2}; }
-        .review-note { font-size: 12.5px; color: ${t.text2}; margin: 0 0 14px; line-height: 1.4; }
-        .learn { color: ${t.isDark ? '#3FE0E8' : '#00858C'}; font-weight: 700; text-decoration: none; }
+        .review-note { font-size: 15px; color: ${t.text2}; margin: 0 0 14px; line-height: 1.4; }
+        .learn { color: ${t.isDark ? '#d9a8f5' : '#6c2496'}; font-weight: 700; text-decoration: none; }
         .grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px; }
         .more { width: 100%; margin-top: 14px; padding: 13px 0; border-radius: 12px; border: 1px solid ${t.border}; background: ${t.softer}; color: ${t.text}; font-size: 14px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; }
         .chev { transition: transform 0.2s ease; font-size: 16px; }
@@ -612,8 +623,8 @@ export default function PlaceScreen({ config, hrefs, onAddReview, onBack, onSave
         .group-dot { width: 8px; height: 8px; border-radius: 50%; }
         .group-n { margin-left: 6px; font-size: 11px; font-weight: 800; color: ${t.text3}; background: ${t.soft}; border-radius: 20px; padding: 1px 7px; }
         .tp-head { margin-bottom: 10px; }
-        .tp-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 800; color: ${t.isDark ? '#3FE0E8' : '#00858C'}; background: rgba(0,194,203,0.12); border: 1px solid rgba(0,194,203,0.28); padding: 5px 12px; border-radius: 20px; }
-        .about { font-size: 14.5px; line-height: 1.6; color: ${t.text2}; margin: 0; }
+        .tp-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 800; color: ${t.isDark ? '#d9a8f5' : '#6c2496'}; background: rgba(0,194,203,0.12); border: 1px solid rgba(0,194,203,0.28); padding: 5px 12px; border-radius: 20px; }
+        .about { font-size: 17px; line-height: 1.6; color: ${t.text2}; margin: 0; }
         .tags { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
         .tags-label { font-size: 12px; font-weight: 700; color: ${t.text2}; margin-right: 2px; }
         .tag { font-size: 13px; font-weight: 700; color: ${t.text}; background: ${t.pillBg}; padding: 6px 12px; border-radius: 20px; }
@@ -623,23 +634,23 @@ export default function PlaceScreen({ config, hrefs, onAddReview, onBack, onSave
         .xrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 0; border-bottom: 1px solid ${t.divider}; }
         .xrow:last-child { border-bottom: none; }
         .xrow-l { font-size: 14.5px; font-weight: 600; color: ${t.text}; }
-        .xrow-s { flex: none; font-size: 13px; font-weight: 800; color: ${t.isDark ? '#3FE0E8' : '#00858C'}; }
+        .xrow-s { flex: none; font-size: 13px; font-weight: 800; color: ${t.isDark ? '#d9a8f5' : '#6c2496'}; }
         .info { margin-top: 8px; display: flex; flex-direction: column; }
         .info-row { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 9px 0; background: none; border: none; cursor: pointer; text-align: left; }
         .info-row.static { cursor: default; }
         .info-ic { flex: none; font-size: 17px; width: 22px; text-align: center; line-height: 1.4; }
         .info-mid { flex: 1; min-width: 0; }
-        .info-main { font-size: 14.5px; font-weight: 600; color: ${t.text}; line-height: 1.4; }
-        .info-act { flex: none; font-size: 13px; font-weight: 800; color: ${t.isDark ? '#3FE0E8' : '#00858C'}; }
+        .info-main { font-size: 17px; font-weight: 600; color: ${t.text}; line-height: 1.4; }
+        .info-act { flex: none; font-size: 16px; font-weight: 700; color: ${t.isDark ? '#d9a8f5' : '#6c2496'}; }
         .hours { display: flex; flex-direction: column; gap: 5px; margin-top: 10px; }
-        .hr { display: flex; justify-content: space-between; font-size: 13.5px; color: ${t.text2}; }
+        .hr { display: flex; justify-content: space-between; font-size: 16px; color: ${t.text2}; }
         .hr span:first-child { font-weight: 600; color: ${t.text}; }
         .divider { height: 1px; background: ${t.divider}; margin: 0; }
         .actionbar { z-index: 20; position: fixed; left: 0; right: 0; bottom: 0; max-width: 480px; margin: 0 auto; display: flex; gap: 12px; padding: 14px 20px calc(14px + env(safe-area-inset-bottom)); background: ${t.isDark ? 'rgba(18,18,24,0.96)' : 'rgba(255,255,255,0.96)'}; backdrop-filter: blur(10px); border-top: 1px solid ${t.divider}; }
-        .act { flex: 1; padding: 15px 0; border-radius: 14px; font-size: 15px; font-weight: 700; cursor: pointer; border: none; text-decoration: none; text-align: center; }
+        .act { flex: 1; padding: 15px 0; border-radius: 17px; min-height: 54px; font-size: 17px; font-weight: 700; cursor: pointer; border: none; text-decoration: none; text-align: center; }
         .act.primary:disabled { color: ${t.text2}; background: ${t.soft}; box-shadow: none; cursor: not-allowed; }
         .act.ghost { background: ${t.pillBg}; color: ${t.text}; }
-        .act.primary { background: #8A05BE; color: #fff; box-shadow: 0 6px 18px rgba(138,5,190,0.22); }
+        .act.primary { background: ${t.isDark ? '#8a3bb8' : '#6c2496'}; color: #fff; }
       `}</style>
       <style jsx global>{`
         html, body { margin: 0; padding: 0; background: ${t.bg}; }
