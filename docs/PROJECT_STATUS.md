@@ -540,3 +540,5 @@ content and contrast checks because the design changed on purpose. Still written
 screens and needing an update: `ecard-creation-locale`, `ecard-free-offer`,
 `ecard-phone-preview`, `ecard-pro-extras`, `ecard-template-chooser` e2e files.
 No production card was written. The iPhone app does not have these changes yet.
+
+Follow-up the same day: deleting a card removed photos that a copy (or the original) still showed. The card is now deleted first, and only files no other card uses are removed. Covered by `ecard-delete-media.test.cjs`.

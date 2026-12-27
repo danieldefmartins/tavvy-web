@@ -1,3 +1,4 @@
+import { removableMediaPaths } from './ecard/cardMedia';
 import { randomSuffix, slugBase, slugWithSuffix } from './ecard/slug';
 import { readECardLinks, replaceECardLinks } from './ecard/linkPersistence';
 /**
@@ -366,54 +367,27 @@ export async function deleteCard(cardId: string): Promise<boolean> {
       return false;
     }
 
-    // 2. Collect every storage URL referenced by this card
-    const urlsToDelete: string[] = [];
-
-    if (card.profile_photo_url) urlsToDelete.push(card.profile_photo_url);
-    if (card.banner_image_url) urlsToDelete.push(card.banner_image_url);
-    if (card.background_image_url) urlsToDelete.push(card.background_image_url);
-
-    // gallery_images is a JSONB array of { id, url, caption }
-    if (Array.isArray(card.gallery_images)) {
-      for (const img of card.gallery_images) {
-        if (img?.url) urlsToDelete.push(img.url);
-      }
-    }
-
-    // videos is a JSONB array of { type, url }
-    if (Array.isArray(card.videos)) {
-      for (const vid of card.videos) {
-        if (vid?.url) urlsToDelete.push(vid.url);
-      }
-    }
-
-    // 3. Convert public URLs to storage paths and batch-delete them
-    const storagePaths: string[] = [];
-    for (const url of urlsToDelete) {
-      if (!url) continue;
-      const match = url.match(/ecard-assets\/(.+)$/);
-      if (match) storagePaths.push(match[1]);
-    }
-
-    if (storagePaths.length > 0) {
-      const { error: storageErr } = await supabase.storage
-        .from('ecard-assets')
-        .remove(storagePaths);
-      if (storageErr) {
-        // Log but don't block — the DB row delete is more important
-        console.warn('deleteCard: failed to remove some storage files:', storageErr);
-      }
-    }
-
-    // 4. Delete the card row (cascades to all child tables automatically)
-    const { error } = await supabase
+    // 2. Remove the card itself first (cascades to its links). A failed delete must never cost photos.
+    const { data: removed, error } = await supabase
       .from('digital_cards')
       .delete()
-      .eq('id', cardId);
-
-    if (error) {
-      console.error('Error deleting card:', error);
+      .eq('id', cardId)
+      .select('id');
+    if (error || !removed?.length) {
+      console.error('Error deleting card:', error || 'no card was removed');
       return false;
+    }
+
+    // 3. Then its files, except those another card still shows. If that can't be checked, keep them.
+    const { data: others, error: othersError } = await supabase
+      .from('digital_cards')
+      .select('*')
+      .eq('user_id', card.user_id);
+    if (othersError || !others) return true;
+    const paths = removableMediaPaths(card, others);
+    if (paths.length > 0) {
+      const { error: storageErr } = await supabase.storage.from('ecard-assets').remove(paths);
+      if (storageErr) console.warn('deleteCard: some files were left in storage:', storageErr);
     }
 
     return true;
