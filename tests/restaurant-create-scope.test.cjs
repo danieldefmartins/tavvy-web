@@ -3,7 +3,7 @@ const native=fs.existsSync(path.join(__dirname,'../screens/RestaurantWorkspaceSc
 const exportsScope={};vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname,'../lib/ownerRequestScope.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:exportsScope});
 for(const handler of ['check','save'])for(const close of [false,true])test(`${native?'native':'web'} onboarding ${handler} ignores late result after ${close?'unmount':'account change'}`,async()=>{
  let release;const changes=[],scope=exportsScope.createOwnerRequestScope('A');const pending=()=>new Promise(r=>{release=r});
- const ctx={scope,user:{id:'A'},draft:{},busy:false,selection:'new',supabase:{},validateNewRestaurant:()=>{},findRestaurantDuplicates:pending,createRestaurantAndClaim:pending,finish:async()=>changes.push('finish'),setDuplicates:()=>changes.push('duplicates'),setSelection:()=>changes.push('selection'),setNeedsAccount:()=>{},setError:()=>{},setBusy:()=>{}};
+ const ctx={step:2,setStep:()=>{},scope,user:{id:'A'},draft:{},busy:false,selection:'new',supabase:{},validateNewRestaurant:()=>{},findRestaurantDuplicates:pending,createRestaurantAndClaim:pending,finish:async()=>changes.push('finish'),setDuplicates:()=>changes.push('duplicates'),setSelection:()=>changes.push('selection'),setNeedsAccount:()=>{},setError:()=>{},setBusy:()=>{}};
  vm.runInNewContext(ts.transpileModule('globalThis.run='+arrows[handler],{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,ctx);
  const operation=ctx.run({preventDefault(){}});if(close)scope.close();else scope.setIdentity('B');release(handler==='check'?[]:{placeId:'newPlace'});await operation;assert.deepEqual(changes,[]);
 });

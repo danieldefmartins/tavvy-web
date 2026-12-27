@@ -13,7 +13,7 @@ function load(file, cache = {}) {
 }
 const { buildPlaceEvidence, coreForCategory } = load('lib/placeEvidence.ts');
 const { buildPlaceReviewSummary, compactReviewSections, searchReviewSections, cardReviewRows } = load('lib/placeReviewSummary.ts');
-const { reviewComposerSections, toggleReviewChoice, visibleReviewChoices, reviewComposerChoices, toggleComposerChoice, emphasizeComposerChoice, reviewChoiceIntensity } = load('lib/reviewComposer.ts');
+const { reviewComposerSections, reviewSteps, toggleReviewChoice, visibleReviewChoices, reviewComposerChoices, toggleComposerChoice, emphasizeComposerChoice, reviewChoiceIntensity } = load('lib/reviewComposer.ts');
 const now = new Date('2026-09-22T12:00:00Z');
 const signal = (slug, label, category = 'good') => ({ slug, label, category, intensity: 3 });
 const visit = (userId, signals, date = '2026-09-20T12:00:00Z', reviewId = userId) => ({ reviewId, userId, visitedAt: date, signals });
@@ -130,4 +130,11 @@ test('card rows keep praise in the main row and surface core concerns first unde
   const rows = cardReviewRows(buildPlaceReviewSummary(buildPlaceEvidence(visits, 'restaurant', now), 'restaurant'));
   assert.deepEqual(rows.map(row => [row.key, row.topics.map(t => t.label)]), [['main', ['Delicious food']], ['good', []], ['vibe', ['Cozy']], ['headsup', ['Cold food', 'Slow service']]]);
   assert.equal(rows[3].topics[0].tone, 'concern');
+});
+
+test('a review asks one question per screen, skips empty ones, and always ends with the optional note', () => {
+  const signal = (id, signal_type, label) => ({ id, slug: id, label, signal_type });
+  const steps = reviewSteps([signal('a', 'vibe', 'Cozy'), signal('b', 'heads_up', 'Cash Only')], { category: 'other' });
+  assert.equal(steps.at(-1), 'note'); assert(!steps.includes('good')); assert(steps.length >= 2 && steps.length <= 3);
+  assert.equal(reviewSteps([], { category: 'other' }).join(), 'note');
 });

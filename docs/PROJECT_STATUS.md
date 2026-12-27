@@ -1,5 +1,16 @@
 # Tavvy current engineering status
 
+## Fewer questions per screen — December 26, 2026 (web released)
+
+Writing a review asks one group of words per screen, then an optional note; it can be posted from any
+step (`reviewSteps` in `lib/reviewComposer.ts`). On the web, guests write first and sign in only to post;
+the draft is kept in that browser for 24 hours. Sign-up asks for name (optional), email and
+password. Adding a restaurant is three short steps with known details filled in. Cruise reviews still
+use the full list.
+
+Checks: TypeScript, production build, no new unit-test failures, and the add-restaurant browser test. No
+review was posted end to end.
+
 ## Two menus, rides and tool cleanup — December 26, 2026 (web released)
 
 Every restaurant has a text menu and an illustrated menu from the same dishes, with a Text | Photos

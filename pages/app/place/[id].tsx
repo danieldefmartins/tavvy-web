@@ -58,6 +58,11 @@ function PlaceDetailContent({resolvedPlaceId}:{resolvedPlaceId?:string}) {
   const [reviewOpen, setReviewOpen] = useState(false);
   const [ecardSlug, setEcardSlug] = useState<string | null>(null);
   const [hasActiveMenu, setHasActiveMenu] = useState(false);
+  // Back from signing in with a half-written review: open it again where it was left.
+  useEffect(() => {
+    if (!user || !data?.place?.id) return;
+    try { if (localStorage.getItem(`tavvy:review-draft:${data.place.id}`)) setReviewOpen(true); } catch {}
+  }, [user?.id, data?.place?.id]);
   const redirectTo = typeof window !== 'undefined' ? encodeURIComponent(window.location.pathname + window.location.search) : '';
 
   const requestId = useRef(0);
@@ -154,12 +159,7 @@ function PlaceDetailContent({resolvedPlaceId}:{resolvedPlaceId?:string}) {
   };
   const onAddReview = () => {
     if (data?.cruiseVenue && !data.cruiseVenue.accepts_reviews) return;
-    if (!user) {
-      const place = data.place;
-      const reviewQuery = new URLSearchParams({ placeId: String(place.id), placeName: place.name || '', primaryCategory: place.category || 'other', ...(place.subcategory ? { subcategory: place.subcategory } : {}) });
-      router.push('/app/login?redirect=' + encodeURIComponent('/app/add-review?' + reviewQuery));
-      return;
-    }
+    // Guests can write first; signing in is only needed to post, and the review is kept.
     setReviewOpen(true);
   };
 

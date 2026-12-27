@@ -87,6 +87,12 @@ export function reviewComposerSections(signals: ComposerSignal[], subject?: Evid
   ];
 }
 
+export type ReviewStep = ComposerSection['key'] | 'note';
+/** One question per screen: each group of words, then the optional note. Empty groups are skipped. */
+export function reviewSteps(signals: ComposerSignal[], subject?: EvidenceSubject): ReviewStep[] {
+  return [...reviewComposerSections(signals, subject).filter(section => section.signals.length).map(section => section.key), 'note'];
+}
+
 /** A second tap removes the choice; saved emphasis survives until explicitly edited. */
 export function toggleReviewChoice(selection: SignalTapSelection, id: string): SignalTapSelection {
   const next = { ...selection };

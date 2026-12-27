@@ -17,7 +17,7 @@ import { safeAuthRedirect } from '../../lib/authRedirect';
 import { supabase } from '../../lib/supabaseClient';
 
 export default function SignUpScreen() {
-  const { theme } = useThemeContext();
+  const { theme, isDark } = useThemeContext();
   const { signUp } = useAuth();
   const { t } = useTranslation('common');
   const router = useRouter();
@@ -28,8 +28,7 @@ export default function SignUpScreen() {
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [zipCode, setZipCode] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
@@ -42,16 +41,6 @@ export default function SignUpScreen() {
       return;
     }
 
-    if (!zipCode.trim()) {
-      setError('ZIP code is required');
-      return;
-    }
-    
-    if (password !== confirmPassword) {
-      setError('Passwords do not match');
-      return;
-    }
-    
     if (password.length < 6) {
       setError('Password must be at least 6 characters');
       return;
@@ -61,7 +50,7 @@ export default function SignUpScreen() {
     setError(null);
     
     try {
-      await signUp(email, password, displayName, zipCode.trim(), returnUrl);
+      await signUp(email, password, displayName, undefined, returnUrl);
       const { data: { session } } = await supabase.auth.getSession();
       if (session) { await router.replace(returnUrl); return; }
       setSuccess(true);
@@ -158,7 +147,7 @@ export default function SignUpScreen() {
           {/* Logo */}
           <div className="logo-container">
             <img 
-              src="/tavvy-logo-white.png" 
+              src={isDark ? '/tavvy-logo-white.png' : '/tavvy-logo-dark.png'} 
               alt="TavvY" 
               className="logo"
             />
@@ -187,28 +176,10 @@ export default function SignUpScreen() {
                 <input
                   type="text"
                   className="input"
+                  autoComplete="name"
                   placeholder="Your name"
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
-                  style={{ 
-                    backgroundColor: theme.inputBackground,
-                    borderColor: theme.inputBorder,
-                    color: theme.inputText,
-                  }}
-                />
-              </div>
-
-              <div className="input-group">
-                <label className="input-label" style={{ color: theme.textSecondary }}>
-                  ZIP Code *
-                </label>
-                <input
-                  type="text"
-                  className="input"
-                  placeholder="e.g. 33101"
-                  value={zipCode}
-                  onChange={(e) => setZipCode(e.target.value)}
-                  maxLength={10}
                   style={{ 
                     backgroundColor: theme.inputBackground,
                     borderColor: theme.inputBorder,
@@ -223,6 +194,7 @@ export default function SignUpScreen() {
                 </label>
                 <input
                   type="email"
+                  autoComplete="email"
                   className="input"
                   placeholder="your@email.com"
                   value={email}
@@ -240,9 +212,10 @@ export default function SignUpScreen() {
                   Password
                 </label>
                 <input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
                   className="input"
-                  placeholder="••••••••"
+                  placeholder="At least 6 characters"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   style={{ 
@@ -251,24 +224,7 @@ export default function SignUpScreen() {
                     color: theme.inputText,
                   }}
                 />
-              </div>
-
-              <div className="input-group">
-                <label className="input-label" style={{ color: theme.textSecondary }}>
-                  Confirm Password
-                </label>
-                <input
-                  type="password"
-                  className="input"
-                  placeholder="••••••••"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  style={{ 
-                    backgroundColor: theme.inputBackground,
-                    borderColor: theme.inputBorder,
-                    color: theme.inputText,
-                  }}
-                />
+                <button type="button" aria-pressed={showPassword} onClick={() => setShowPassword(value => !value)} style={{ alignSelf: 'flex-start', minHeight: 44, padding: 0, border: 0, background: 'none', color: theme.textSecondary, font: 'inherit', fontSize: 14, cursor: 'pointer' }}>{showPassword ? 'Hide password' : 'Show password'}</button>
               </div>
 
               <button
