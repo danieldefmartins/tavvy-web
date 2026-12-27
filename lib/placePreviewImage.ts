@@ -6,7 +6,7 @@ export interface PreviewPlace {
 }
 const GROUPS: [string, RegExp][] = [
   ['fuel', /gas station|fuel|petrol|service station/],
-  ['cruise_ship', /cruise|ocean liner/], ['rv_camping', /campground|camping|rv park|rv_camping|boondock|overnight parking|dump station/],
+  ['cruise_ship', /cruise|ocean liner/], ['rv_camping', /campground|camping|rv park|rv resort|\brv\b|rv_camping|boondock|overnight parking|dump station/],
   ['cafe', /cafe|café|coffee|tea house|bakery/], ['bar', /bar\b|pub\b|brewery|cocktail|nightlife|nightclub/],
   ['restaurant', /restaurant|food|dining|pizza|pasta|sushi|burger|taco|bistro|steak|seafood|diner|catering/],
   ['hotel', /hotel|motel|lodging|resort|hostel|bed and breakfast|inn\b/],

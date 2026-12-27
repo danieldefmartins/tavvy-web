@@ -26,7 +26,7 @@ export async function enableMobilePlaceDetails(tavvyPlaceId:string):Promise<stri
 }
 
 export const MOBILE_PROFILE_FIELDS = [
- ['name','Business name'],['description','About this business'],['service_area','Service area'],['phone','Phone'],['email','Business email'],['website','Website'],['instagram','Instagram URL'],['facebook','Facebook URL'],['twitter','X / Twitter URL'],['tiktok','TikTok URL'],['hours_display','Usual hours'],
+ ['name','Business name'],['description','About this business'],['service_area','Service area'],['phone','Phone'],['email','Business email'],['website','Website'],['instagram','Instagram'],['facebook','Facebook'],['twitter','X'],['tiktok','TikTok'],['hours_display','Usual hours'],
 ] as const;
 export async function saveMobileBusinessProfile(id:string, details:Record<string,string>) {
  if(!isBusinessUuid(id))throw new Error('Choose a mobile business.');

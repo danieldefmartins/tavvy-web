@@ -41,7 +41,7 @@ export function useOnTheGoOwner() {
       const id = recovered.places.some(p => p.id === selectedId.current) ? selectedId.current : recovered.places[0]?.id || '';
       selectedId.current = id; setPlaceId(id);
       setAddress(recovered.sessions.find(s => s.tavvy_place_id === id)?.session_address || '');
-    } catch { if (current === generation.current) setMessage('Unable to recover your businesses. Refresh before starting a new session.'); }
+    } catch { if (current === generation.current) setMessage('We could not load this. Check your internet and try again.'); }
     finally { if (current === generation.current) setRecovering(false); }
   }, [clear]);
   useEffect(() => {
@@ -59,28 +59,29 @@ export function useOnTheGoOwner() {
   }, [recover, clear]);
   useEffect(() => {
     if (!session) return;
-    const timeout = setTimeout(() => { setSessions(current => current.filter(s => s.id !== session.id)); setMessage('Your live session has expired.'); void recover(); }, Math.max(0, Date.parse(session.scheduled_end_at) - Date.now()));
+    const timeout = setTimeout(() => { setSessions(current => current.filter(s => s.id !== session.id)); setMessage('Your time is up, so your pin is off the map.'); void recover(); }, Math.max(0, Date.parse(session.scheduled_end_at) - Date.now()));
     return () => clearTimeout(timeout);
   }, [session, recover]);
-  const run = async (name: string, body: Record<string, unknown>, success: (data: any) => void) => {
-    if (requestInFlight.current || !mounted.current) return;
+  const run = async (name: string, body: Record<string, unknown>, success: (data: any) => void): Promise<boolean> => {
+    if (requestInFlight.current || !mounted.current) return false;
     const request = Symbol('owner request'), current = generation.current, actor = actorId.current;
     const valid = () => mounted.current && current === generation.current && actor === actorId.current;
     requestInFlight.current = request; setBusy(true); setMessage('');
     try {
       const { data: auth } = await supabase.auth.getSession();
-      if (!valid()) return;
-      if (!actor || auth.session?.user?.id !== actor) throw new Error('Please sign in before managing your mobile business.');
+      if (!valid()) return false;
+      if (!actor || auth.session?.user?.id !== actor) throw new Error('Sign in again to continue.');
       // Bind the write to the identity that initiated it, even if another account signs in mid-request.
       const { data, error } = await supabase.functions.invoke(name, { body, headers: { Authorization: `Bearer ${auth.session.access_token}` } });
-      if (!valid()) return;
+      if (!valid()) return false;
       if (error || !data?.success) {
         let detail = data?.error || data?.message;
         if (!detail && error?.context instanceof Response) { try { detail = (await error.context.clone().json()).error; } catch {} }
-        throw new Error(detail || 'The request could not be completed. Refresh your status before retrying.');
+        throw new Error(/wait until/i.test(detail || '') ? 'You just stopped. You can go live again in about 30 minutes.' : 'That did not save. Check your internet and try again.');
       }
       if (valid()) success(data);
-    } catch (e) { if (valid()) setMessage(e instanceof Error ? e.message : 'Request failed. Refresh your status before retrying.'); }
+      return true;
+    } catch (e) { if (valid()) setMessage(e instanceof Error ? e.message : 'That did not save. Check your internet and try again.'); return false; }
     finally { if (requestInFlight.current === request) { requestInFlight.current = null; if (mounted.current) setBusy(false); } }
   };
   const enableDetails = async () => {
@@ -91,47 +92,39 @@ export function useOnTheGoOwner() {
     try {
       const { data: auth } = await supabase.auth.getSession();
       if (!valid()) return null;
-      if (!actor || auth.session?.user?.id !== actor) throw new Error('Please sign in before managing your mobile business.');
+      if (!actor || auth.session?.user?.id !== actor) throw new Error('Sign in again to continue.');
       const id = await enableMobilePlaceDetails(placeId);
       if (!valid()) return null;
-      setMessage('Your Tavvy place page is ready. Reviews, photos and other available features use this page.'); return id;
-    } catch(e) { if (valid()) setMessage(e instanceof Error?e.message:'Unable to enable your place page. Please retry.'); return null; }
+      setMessage(''); return id;
+    } catch(e) { if (valid()) setMessage(e instanceof Error?e.message:'That did not save. Check your internet and try again.'); return null; }
     finally { if (requestInFlight.current === request) { requestInFlight.current = null; if (mounted.current) setBusy(false); } }
   };
   return { enableDetails, scheduleVersion, busy: busy || recovering, message, placeId, sessionId, session, address, setAddress, confirmed: !!session?.address_confirmed, registered: !!placeId, places, signedIn, recover,
     selectPlace: (id: string) => { selectedId.current = id; setPlaceId(id); setAddress(sessions.find(s => s.tavvy_place_id === id)?.session_address || ''); setMessage(''); },
     register: (name: string, category: string, area: string) => {
-      if (!name.trim() || !area.trim()) { setMessage('Enter your business name and service area.'); return; }
+      if (!name.trim() || !area.trim()) { setMessage('Add your business name and the area you cover.'); return; }
       return run('create-onthego-place', { name: name.trim(), ...ownerCategory(category), service_area: area.trim() }, data => {
-        if (typeof data.place?.id !== 'string') { setMessage('Business created. Refresh your businesses to continue.'); void recover(); return; }
+        if (typeof data.place?.id !== 'string') { setMessage(''); void recover(); return; }
         setPlaces(current => [...current, data.place]); selectedId.current = data.place.id; setPlaceId(data.place.id);
-        setMessage('Business registered. Choose your location to go live.');
+        setMessage('');
+        // Give it a full Tavvy page (reviews, photos, menu) right away, so there is nothing to switch on.
+        void enableMobilePlaceDetails(data.place.id).catch(() => undefined);
       });
     },
-    start: (lat: number, lng: number, hours: number, note: string) => {
-      if (!placeId || sessionId || !validCoordinates(lat, lng) || !Number.isFinite(hours) || hours < 1 || hours > 8) { setMessage('Choose a valid location and duration from 1 to 8 hours.'); return; }
-      return run('go-live-start', { tavvy_place_id: placeId, latitude: lat, longitude: lng, duration_hours: hours, today_note: note }, data => {
-        const started = parseStartedSession(data);
-        setSessions(current => [...current.filter(s => s.tavvy_place_id !== placeId), started]);
-        setAddress(started.session_address || ''); setMessage('Session started. Confirm its public address below.');
-      });
+    /** One tap for the owner: share the spot and its address together. True once customers can see it. */
+    goLive: async (lat: number, lng: number, where: string, hours: number, note: string) => {
+      if (!placeId || !validCoordinates(lat, lng) || !where.trim()) { setMessage('Pick a spot on the list first.'); return false; }
+      let id = sessionId;
+      const show = (started: Partial<OwnerSession>) => setSessions(current => current.some(s => s.id === id) ? current.map(s => s.id === id ? { ...s, ...started } : s) : [...current.filter(s => s.tavvy_place_id !== placeId), started as OwnerSession]);
+      const placed = id ? await run('go-live-update', { session_id: id, session_lat: lat, session_lng: lng, today_note: note }, data => show({ ...data.session, address_confirmed: false, session_address: null }))
+        : await run('go-live-start', { tavvy_place_id: placeId, latitude: lat, longitude: lng, duration_hours: hours, today_note: note }, data => { const started = parseStartedSession(data); id = started.id; show(started); });
+      return placed && await run('go-live-confirm-address', { session_id: id, confirmed_address: where.trim() }, () => { show({ address_confirmed: true, session_address: where.trim() }); setAddress(where.trim()); setMessage(''); });
     },
-    update: (lat: number, lng: number, note: string) => {
-      if (!sessionId || !validCoordinates(lat, lng)) { setMessage('Select a valid location.'); return; }
-      return run('go-live-update', { session_id: sessionId, session_lat: lat, session_lng: lng, today_note: note }, data => {
-        setSessions(current => current.map(s => s.id === sessionId ? { ...s, ...data.session, address_confirmed: false, session_address: null } : s));
-        setAddress(''); setMessage('Location updated. Confirm the new public address to show it on the map.');
-      });
-    },
-    confirm: () => {
-      if (!sessionId || !address.trim()) { setMessage('Enter the public address to confirm.'); return; }
-      return run('go-live-confirm-address', { session_id: sessionId, confirmed_address: address.trim() }, () => { setSessions(current => current.map(s => s.id === sessionId ? { ...s, address_confirmed: true, session_address: address.trim() } : s)); setMessage('Address confirmed. Customers can see your live location.'); });
-    },
-    end: () => sessionId && run('go-live-end', { session_id: sessionId }, () => { setSessions(current => current.filter(s => s.id !== sessionId)); setMessage('Session ended. Your live location has been removed.'); }),
+    end: () => sessionId && run('go-live-end', { session_id: sessionId }, () => { setSessions(current => current.filter(s => s.id !== sessionId)); setMessage(''); }),
     schedule: (name: string, address: string, lat: number, lng: number, start: string, end: string) => {
       const a = Date.parse(start), b = Date.parse(end);
-      if (!placeId || !name.trim() || !validCoordinates(lat, lng) || !Number.isFinite(a) || !Number.isFinite(b) || a <= Date.now() || b <= a) { setMessage('Choose a location and future start/end times. The end must follow the start.'); return; }
-      return run('schedule-event', { tavvy_place_id: placeId, location_name: name.trim(), location_address: address, latitude: lat, longitude: lng, scheduled_start: new Date(a).toISOString(), scheduled_end: new Date(b).toISOString() }, () => {setMessage('Scheduled location published.');setScheduleVersion(v=>v+1);});
+      if (!placeId || !name.trim() || !validCoordinates(lat, lng) || !Number.isFinite(a) || !Number.isFinite(b) || a <= Date.now() || b <= a) { setMessage('Pick a time that has not passed yet.'); return; }
+      return run('schedule-event', { tavvy_place_id: placeId, location_name: name.trim(), location_address: address, latitude: lat, longitude: lng, scheduled_start: new Date(a).toISOString(), scheduled_end: new Date(b).toISOString() }, () => {setMessage('');setScheduleVersion(v=>v+1);});
     },
   };
 }

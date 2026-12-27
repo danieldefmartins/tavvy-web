@@ -1,55 +1,50 @@
-import React,{useMemo,useState} from 'react';
+/** Food trucks and other businesses that move around: who is out now, and who is coming. */
+import React, { useMemo, useState } from 'react';
 import Head from 'next/head';
 import dynamic from 'next/dynamic';
-import {useRouter} from 'next/router';
-import {serverSideTranslations} from 'next-i18next/serverSideTranslations';
-import ToolHeader from '../../components/ToolHeader';
-import {useThemeContext} from '../../contexts/ThemeContext';
-import PlaceReviewGrid from '../../components/PlaceReviewGrid';
-import {useBusinessReviewSummaries} from '../../lib/useBusinessReviewSummaries';
-import OnTheGoOwner from '../../components/OnTheGoOwner';
+import Link from 'next/link';
+import { useRouter } from 'next/router';
+import { serverSideTranslations } from 'next-i18next/serverSideTranslations';
+import { IoNavigateOutline, IoSearch, IoStorefrontOutline } from 'react-icons/io5';
 import AppLayout from '../../components/AppLayout';
-import {BUSINESS_FILTERS,MobileBusiness,businessDirections,businessPoint,businessTime,distanceKm,safeBusinessUrl,selectBusinesses} from '../../lib/onthego';
-import {useOnTheGoDiscovery} from '../../lib/useOnTheGoDiscovery';
-const BusinessMap=dynamic(()=>import('../../components/OnTheGoMap'),{ssr:false,loading:()=> <p>Loading map…</p>});
-export default function OnTheGoScreen(){
- const router=useRouter();const {isDark}=useThemeContext();
- const discovery=useOnTheGoDiscovery(`${process.env.NEXT_PUBLIC_SUPABASE_URL||'https://scasgwrikoqdwlwlwcff.supabase.co'}/functions/v1/live-onthego-map-data?include_scheduled=true`);
- const [location,setLocation]=useState<[number,number]|null>(null),[locationNote,setLocationNote]=useState(''),[locating,setLocating]=useState(false),[nearby,setNearby]=useState(false);
- const [filter,setFilter]=useState('all'),[query,setQuery]=useState(''),[layer,setLayer]=useState('standard'),[view,setView]=useState<'list'|'map'>('list');
- const locate=()=>{if(locating)return;if(!navigator.geolocation){setLocationNote('Location is unavailable. Search a city or business below.');return;}setLocating(true);navigator.geolocation.getCurrentPosition(p=>{setLocation([p.coords.latitude,p.coords.longitude]);setNearby(true);setLocationNote('Showing businesses within 50 km of your location.');setLocating(false);},()=>{setLocationNote('Location could not be accessed. Search a city or business, or try My location again.');setLocating(false);},{timeout:12000,maximumAge:60000});};
- const visible=useMemo(()=>selectBusinesses(discovery.businesses,filter,query,location,nearby),[discovery.businesses,filter,query,location,nearby]);
- const scope=JSON.stringify([filter,query,nearby,location]);
- const [page,setPage]=useState({scope:'',count:20});const shown=page.scope===scope?page.count:20;
- const displayed=visible.slice(0,shown),reviewSummary=useBusinessReviewSummaries(displayed);
- const openBusiness=(b:MobileBusiness)=>router.push(`/app/onthego/${encodeURIComponent(b.tavvy_place_id)}`,undefined,{locale:router.locale});
- return <AppLayout><Head><title>On The Go | Tavvy</title><meta name="description" content="Find mobile businesses, their live locations and upcoming stops."/></Head><ToolHeader title="On The Go" subtitle="Find food trucks, mobile services and their next stops."/><main className="onthego">
-  <label className="search"><span>Search business, service or city</span><input type="search" placeholder="Coffee, car wash, Boston…" value={query} onChange={e=>{setQuery(e.target.value);if(e.target.value.trim()){setNearby(false);setLocationNote('Showing all locations matching your search. Choose Within 50 km to narrow it to your location.');}}}/></label>
-  <div className="scope"><button onClick={locate} disabled={locating}>{locating?'Finding your location…':'My location'}</button><button aria-pressed={!nearby} onClick={()=>{setNearby(false);setLocationNote('Showing all locations matching your search.');}}>All locations</button>{location&&<button aria-pressed={nearby} onClick={()=>{setNearby(true);setLocationNote('Showing businesses within 50 km of your location.');}}>Within 50 km</button>}</div>
-  <p className="scope-note" role="status">{locationNote||'Search uses the published service area and stop address. All locations are shown until you choose nearby.'}</p>
-  <nav aria-label="Business categories">{BUSINESS_FILTERS.map(([id,name])=><button key={id} aria-pressed={id===filter} onClick={()=>setFilter(id)}>{name}</button>)}</nav>
-  <div className="results-heading"><h2>{discovery.loading?'Finding mobile businesses…':`${visible.filter(b=>b.is_live).length} live · ${visible.filter(b=>!b.is_live).length} scheduled`}</h2><div className="view-switch" aria-label="Results view"><button aria-pressed={view==='list'} onClick={()=>setView('list')}>List</button><button aria-pressed={view==='map'} onClick={()=>setView('map')}>Map</button></div></div>
-  {discovery.error&&<p role="alert" className="warning">{discovery.updatedAt?'Showing the last available update. ':''}{discovery.error} <button onClick={discovery.refresh} disabled={discovery.refreshing}>Retry</button></p>}
-  {view==='map'&&<><div className="map-options"><span>Red: live · Purple: planned stop</span></div><div className="map">
-   {/* Small icon controls over the map: my location + Standard / Dark / Satellite layers */}
-   <div className="map-controls" role="group" aria-label="Map controls">
-    <button type="button" className={nearby&&location?'on':''} aria-label="My location" title="My location" onClick={locate} disabled={locating}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
-    {([['standard','Standard'],['dark','Dark'],['satellite','Satellite']] as const).map(([id,label])=><button key={id} type="button" className={layer===id?'on':''} aria-pressed={layer===id} aria-label={label} title={label} onClick={()=>setLayer(id)}>
-     {id==='standard'&&<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></svg>}
-     {id==='dark'&&<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>}
-     {id==='satellite'&&<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>}
-    </button>)}
-   </div>
-   <BusinessMap businesses={visible} location={nearby?location:null} layer={layer} onSelect={openBusiness}/></div></>}
-  <section aria-label="Mobile businesses" aria-live="polite">
-   {discovery.loading?<p>Loading mobile businesses…</p>:!visible.length&&!discovery.error?<div className="empty"><h3>No matching mobile businesses right now</h3><p>Try a different city or service. Businesses appear when they share a live location or upcoming stop.</p><button onClick={()=>{setFilter('all');setQuery('');setNearby(false);}}>Clear filters</button></div>:displayed.map(b=>{const directions=businessDirections(b),phone=safeBusinessUrl(b.phone,'phone'),point=businessPoint(b);return <article key={b.tavvy_place_id}>
-    <button className="business-main" onClick={()=>openBusiness(b)}>{b.cover_image_url?<img src={b.cover_image_url} alt=""/>:<span className="placeholder" aria-hidden="true">⌖</span>}<span><strong>{b.place_name}</strong><span className="category">{b.subcategory||b.category||'Mobile business'}</span><span className={b.is_live?'status live':'status'}>{b.is_live?'Live now':'Scheduled stop'}</span></span><span aria-hidden="true">›</span></button>
-    <div className="business-body"><PlaceReviewGrid summary={reviewSummary(b)}/><p>{b.is_live?b.session_address||b.location_label||'Public address unavailable':b.next_event?.location_name}</p><p>{b.is_live?`Until ${businessTime(b.scheduled_end_at,router.locale)}`:businessTime(b.next_event?.scheduled_start,router.locale)}</p>{!b.is_live&&b.next_event?.location_address&&<p>{b.next_event.location_address}</p>}{b.today_note&&<p>{b.today_note}</p>}{b.service_area&&<p>Service area: {b.service_area}</p>}{location&&point&&<p>{distanceKm(location,point).toLocaleString(router.locale,{maximumFractionDigits:1})} km away · straight line</p>}
-     <div className="actions"><button onClick={()=>openBusiness(b)}>View place & schedule</button>{directions&&<a href={directions} target="_blank" rel="noopener noreferrer">Directions ↗</a>}{phone&&<a href={phone}>Call</a>}</div></div>
-   </article>})}
-  </section>{visible.length>shown&&<button onClick={()=>setPage({scope,count:shown+20})}>Show more businesses ({visible.length-shown} remaining)</button>}<OnTheGoOwner/>
- </main><style jsx>{`
- .onthego{max-width:900px;margin:auto;min-height:100vh;padding:0 16px 110px;color:var(--text,#17013a);background:var(--background,#fff)}header{display:flex;gap:16px;align-items:center}h1{font-size:25px;margin:6px 0}h2{font-size:17px}p{color:var(--text-secondary,#625e70);line-height:1.5;font-size:14px}button,input,select{font:inherit;color:inherit;background:var(--surface,#fff);border:1px solid var(--border,#cfcad7);border-radius:12px;padding:11px 13px;min-height:44px}button{cursor:pointer}button:disabled{opacity:.6;cursor:wait}button[aria-pressed=true]{background:#70059b;color:#fff;border-color:#70059b}input{width:100%;box-sizing:border-box;margin-top:7px}.search{font-size:14px;font-weight:600;display:block;margin:20px 0 12px}.scope{display:flex;gap:8px;flex-wrap:wrap}.scope-note{font-size:12px}nav{display:flex;gap:8px;overflow-x:auto;padding:10px 0}nav button{white-space:nowrap}.results-heading,.map-options{display:flex;align-items:center;justify-content:space-between;gap:10px}.view-switch{display:flex;gap:6px}.map-options{font-size:12px;margin:12px 0}.map{height:48vh;min-height:290px;border-radius:18px;overflow:hidden;position:relative;z-index:0}.map-controls{position:absolute;top:10px;right:10px;z-index:1000;display:flex;flex-direction:column;gap:8px}.map-controls button{width:40px;height:40px;min-height:40px;padding:0;border-radius:20px;display:grid;place-items:center;background:#fff;color:#17013A;border:1px solid rgba(23,1,58,.15);box-shadow:0 2px 6px rgba(0,0,0,.18);cursor:pointer}.map-controls button.on{background:#70059b;color:#fff;border-color:#70059b}.map-controls button:disabled{opacity:.6}article{border:1px solid var(--border,#dedbe4);border-radius:18px;overflow:hidden;margin:14px 0;background:var(--surface,#fff)}.business-main{width:100%;display:flex;gap:13px;align-items:center;text-align:left;border:0;border-radius:0}.business-main>span:nth-child(2){flex:1}.business-main strong{font-size:18px}.business-main img,.placeholder{height:66px;width:66px;border-radius:12px;object-fit:cover}.placeholder{display:grid;place-items:center;background:#8a05be15;color:#8a05be;font-size:32px}.category{display:block;font-size:13px;color:var(--text-secondary,#625e70);margin:5px 0}.status{display:inline-block;font-size:12px;border-radius:8px;background:#8a05be15;color:var(--link,#70059b);padding:5px 8px}.status.live{background:#dc26261a;color:${isDark?'#ff9c9c':'#bc2525'}}.business-body{padding:0 16px 16px}.business-body p{margin:7px 0}.actions{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-top:12px}a{color:var(--link,#70059b);font-weight:600;font-size:14px;min-height:44px;display:flex;align-items:center}.warning{border:1px solid #b78038;padding:12px;border-radius:12px}.empty{padding:24px 0}button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #b687dc;outline-offset:2px}
- `}</style></AppLayout>;
+import StepForm from '../../components/StepForm';
+import ToolHeader from '../../components/ToolHeader';
+import { useThemeContext } from '../../contexts/ThemeContext';
+import { useCatalogCopy } from '../../hooks/useCatalogCopy';
+import { useReleaseCopy } from '../../hooks/useReleaseCopy';
+import { formatDistance } from '../../lib/distanceUnit';
+import { BUSINESS_FILTERS, businessDirections, businessPoint, distanceKm, matchesBusiness, MobileBusiness, safeBusinessUrl, selectBusinesses } from '../../lib/onthego';
+import { clockWords, stopWords } from '../../lib/onthegoWords';
+import { useOnTheGoDiscovery } from '../../lib/useOnTheGoDiscovery';
+const BusinessMap = dynamic(() => import('../../components/OnTheGoMap'), { ssr: false });
+
+export default function OnTheGoScreen() {
+  const router = useRouter(), locale = router.locale || 'en', copy = useReleaseCopy(), word = useCatalogCopy(), { isDark } = useThemeContext();
+  const discovery = useOnTheGoDiscovery(`${process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://scasgwrikoqdwlwlwcff.supabase.co'}/functions/v1/live-onthego-map-data?include_scheduled=true`), all = discovery.businesses;
+  const [here, setHere] = useState<[number, number] | null>(null), [locating, setLocating] = useState(false), [refused, setRefused] = useState(false), [filter, setFilter] = useState('all'), [query, setQuery] = useState(''), [map, setMap] = useState(false), [shown, setShown] = useState(20);
+  const locate = () => { if (here) { setHere(null); return; } setRefused(false); if (!navigator.geolocation) { setRefused(true); return; } setLocating(true); navigator.geolocation.getCurrentPosition(({ coords }) => { setHere([coords.latitude, coords.longitude]); setLocating(false); }, () => { setRefused(true); setLocating(false); }, { timeout: 12000, maximumAge: 60000 }); };
+  const visible = useMemo(() => selectBusinesses(all, filter, query, here, !!here), [all, filter, query, here]);
+  // Only offer kinds that are really out there.
+  const kinds = useMemo(() => BUSINESS_FILTERS.filter(([id]) => !['all', 'live', 'scheduled'].includes(id) && all.some(item => matchesBusiness(item, id))), [all]);
+  const open = (item: MobileBusiness) => void router.push(item.canonical_place_id ? `/app/place/${item.canonical_place_id}?mobile=${encodeURIComponent(item.tavvy_place_id)}` : `/app/onthego/${encodeURIComponent(item.tavvy_place_id)}`);
+  const card = (item: MobileBusiness) => { const point = businessPoint(item), directions = businessDirections(item), phone = safeBusinessUrl(item.phone, 'phone'), stop = item.next_event; return <article key={item.tavvy_place_id}>
+    <button type="button" className="kind" onClick={() => open(item)}><span className="sq">{item.cover_image_url ? <img src={item.cover_image_url} alt="" /> : <IoStorefrontOutline size={22} />}</span><span className="tx"><b>{item.place_name}</b><small>{[word(item.subcategory || item.category || 'Mobile Services'), here && point && formatDistance(distanceKm(here, point) * 1000)].filter(Boolean).join(' · ')}</small></span></button>
+    <p className={item.is_live ? 'live' : 'soon'}>{item.is_live ? <><i aria-hidden="true" />{copy('Here until {{time}}').replace('{{time}}', clockWords(item.scheduled_end_at!, locale))}</> : stop && stopWords(stop.scheduled_start, stop.scheduled_end, copy, locale)}</p>
+    <p className="spot">{item.is_live ? item.session_address || item.location_label : [stop?.location_address?.startsWith(stop.location_name) ? '' : stop?.location_name, stop?.location_address].filter(Boolean).join(', ')}</p>{item.today_note && <p className="spot">{item.today_note}</p>}
+    <div className="chips">{directions && <a className="chip" href={directions} target="_blank" rel="noopener noreferrer">{copy('Directions')}</a>}{phone && <a className="chip" href={phone}>{copy('Call')}</a>}</div></article>; };
+  const mine = <Link className={all.length ? 'row' : 'main'} href="/app/onthego/mine">{copy('Share where my business is')}</Link>;
+  return <AppLayout><Head><title>{`${copy('On The Go')} | Tavvy`}</title><meta name="description" content="Find food trucks and mobile services near you, where they are now and where they will be next." /></Head><ToolHeader title="On The Go" /><StepForm step={0} of={0} onBack={() => {}} onClose={() => {}}><section className="on trucks">
+    {discovery.loading ? <p className="hint" role="status">{copy('Loading…')}</p> : <>
+      {discovery.error && <p className="note" role="alert">{copy('We could not load this. Check your internet and try again.')} <button type="button" className="text" disabled={discovery.refreshing} onClick={() => void discovery.refresh()}>{copy('Try again')}</button></p>}
+      {!all.length ? !discovery.error && <><h1>{copy('No one is out right now')}</h1><p className="lead">{copy('When a food truck or mobile service shares its spot, it shows up here with the way to get there.')}</p></> : <>
+        <h1>{copy('Who is out today')}</h1>
+        {all.length > 6 && <label className="search"><IoSearch size={20} /><input type="search" aria-label={copy('Search')} placeholder={copy('Search')} value={query} onChange={event => setQuery(event.target.value)} /></label>}
+        <div className="chips"><button type="button" className={`chip ${here ? 'on' : ''}`} aria-pressed={!!here} disabled={locating} onClick={locate}><IoNavigateOutline size={18} />{copy(locating ? 'Finding you…' : 'Near me')}</button><button type="button" className={`chip ${map ? 'on' : ''}`} aria-pressed={map} onClick={() => setMap(!map)}>{copy('Map')}</button>{kinds.length > 1 && kinds.map(([id, label]) => <button type="button" key={id} className={`chip ${filter === id ? 'on' : ''}`} aria-pressed={filter === id} onClick={() => setFilter(filter === id ? 'all' : id)}>{word(label)}</button>)}</div>
+        {refused && <p className="note" role="alert">{copy('Your browser is not sharing your location. Everyone who is out is shown instead.')}</p>}
+        {map && <div className="around"><BusinessMap businesses={visible} location={here} layer={isDark ? 'dark' : 'standard'} onSelect={open} /></div>}
+        {visible.length ? <div className="out">{visible.slice(0, shown).map(card)}</div> : <><p className="note">{copy(here ? 'No one is out near you right now.' : 'Nothing matches that. Try another word.')}</p><button type="button" className="main" onClick={() => { setHere(null); setFilter('all'); setQuery(''); }}>{copy('Show everyone')}</button></>}
+        {visible.length > shown && <button type="button" className="main soft" onClick={() => setShown(shown + 20)}>{copy('Show more')}</button>}</>}
+      <div className="owner">{all.length > 0 && <h2>{copy('Do you have a food truck or mobile service?')}</h2>}{mine}</div></>}
+  </section></StepForm></AppLayout>;
 }
-export async function getStaticProps({locale}:{locale:string}){return {props:{...(await serverSideTranslations(locale,['common']))}};}
+export const getStaticProps = async ({ locale }: { locale: string }) => ({ props: { ...(await serverSideTranslations(locale ?? 'en', ['common'])) } });
