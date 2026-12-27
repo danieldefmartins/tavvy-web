@@ -38,7 +38,8 @@ export default function PlaceReviewGrid({ summary, mode = 'compact', selectedTop
   const id = useId();
   const [expanded, setExpanded] = useState<string[]>([]);
   const [about, setAbout] = useState(false);
-  const sections = cardReviewRows(summary);
+  // With no recent reviews, only show what someone did say; four "nothing yet" lines help nobody.
+  const sections = cardReviewRows(summary).filter(section => !!summary.recentReviewers || section.topics.length > 0);
   const count = summary.recentReviewers || 0;
   const label = summary.status === 'loading' ? 'Loading recent reviews…' : summary.status === 'empty' ? 'Be the first to share your experience' : 'Recent reviews unavailable';
   if (summary.status !== 'ready') return <div className="review-empty" role="status" style={{ color: theme.textSecondary, fontSize: 12, lineHeight: '18px', paddingBlock: mode === 'compact' ? 2 : 14 }}>{copy(label)}</div>;
@@ -109,7 +110,7 @@ export default function PlaceReviewGrid({ summary, mode = 'compact', selectedTop
     </div>}
     <style jsx global>{`
       .tvr{color:${theme.text};text-align:start;min-width:0}.tvr .review-row{min-width:0}.tvr .review-row+.review-row{margin-top:6px}
-      .tvr .empty,.tvr .evidence-note,.tvr .legend{font-size:11px;line-height:17px;color:${theme.textSecondary}}
+      .tvr .empty,.tvr .evidence-note,.tvr .legend{font-size:15px;line-height:21px;color:${theme.textSecondary}}
       .tvr .mark{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:50%;background:${ACCENT.concern};color:#17013A;font-size:9.5px;font-weight:900;line-height:1;flex:none;margin-inline-end:5px;vertical-align:-2px}
       .tvr .wrow{position:relative;isolation:isolate;display:flex;align-items:center;gap:8px;width:100%;min-height:36px;padding:6px 11px;border:0;border-radius:8px;overflow:hidden;font:inherit;color:${theme.text};text-align:start;cursor:default}
       .tvr .wrow.shell{padding:0}
@@ -118,8 +119,8 @@ export default function PlaceReviewGrid({ summary, mode = 'compact', selectedTop
       .tvr .wrow .fill{position:absolute;z-index:-1;inset-block:0;inset-inline-start:0;border-radius:8px 4px 4px 8px;pointer-events:none}
       .tvr .wsel{display:flex;flex:1;min-width:0;align-items:center;gap:8px;min-height:inherit;padding:6px 11px;border:0;background:none;font:inherit;color:inherit;text-align:start}.tvr button.wsel{cursor:pointer}
       .tvr .wtoggle{flex:none;width:44px;align-self:stretch;border:0;background:none;color:${theme.textSecondary};cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
-      .tvr .wlabel{flex:none;font-size:11px;line-height:1.3;font-weight:600}
-      .tvr .word{flex:1;min-width:0;overflow-wrap:anywhere;font-size:14px;line-height:1.3;font-weight:600;color:${theme.text}}.tvr .older{font-size:11px;font-weight:600;opacity:.85}
+      .tvr .wlabel{flex:none;font-size:13px;line-height:1.3;font-weight:600}
+      .tvr .word{flex:1;min-width:0;overflow-wrap:anywhere;font-size:14px;line-height:1.3;font-weight:600;color:${theme.text}}.tvr .older{font-size:13px;font-weight:600;opacity:.85}
       .tvr .count{flex:none;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;color:${theme.text}}
       .tvr .chev{flex:none;color:${theme.textSecondary};transition:transform .15s}.tvr button.wrow[aria-expanded=true] .chev,.tvr .wtoggle[aria-expanded=true] .chev{transform:rotate(180deg)}
       .tvr .wsel[aria-pressed=true] .word{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
@@ -127,14 +128,14 @@ export default function PlaceReviewGrid({ summary, mode = 'compact', selectedTop
       .tvr .more{display:flex;flex-direction:column;gap:3px;padding:3px 0 2px}.tvr .more .wrow{padding-inline-start:12px;min-height:32px}.tvr.full .more .wrow.shell{padding-inline-start:0}.tvr.full .more .wsel{padding-inline-start:23px}.tvr.full .more .wrow.shell::after{content:'';flex:0 0 44px}
 
 
-      .tvr.full .evidence-line{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}.tvr.full .evidence-note{font-size:13px;line-height:18px;font-weight:650;color:${theme.text}}
-      .tvr .about{display:inline-flex;align-items:center;gap:6px;border:0;background:none;padding:0 2px;min-height:44px;font:inherit;font-size:12px;font-weight:600;color:${theme.textSecondary};cursor:pointer}.tvr .info{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;border:1.5px solid currentColor;font-size:10px;font-weight:800;font-style:italic;line-height:1}
+      .tvr.full .evidence-line{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}.tvr.full .evidence-note{font-size:16px;line-height:22px;font-weight:650;color:${theme.text}}
+      .tvr .about{display:inline-flex;align-items:center;gap:6px;border:0;background:none;padding:0 2px;min-height:44px;font:inherit;font-size:14px;font-weight:600;color:${theme.textSecondary};cursor:pointer}.tvr .info{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;border:1.5px solid currentColor;font-size:10px;font-weight:800;font-style:italic;line-height:1}
       .tvr .legend{margin:0 0 10px}
-      .tvr.full .wrow{min-height:44px}.tvr.full .word{font-size:15px}.tvr.full .wlabel{font-size:12px}
+      .tvr.full .wrow{min-height:44px}.tvr.full .word{font-size:16px}.tvr.full .wlabel{font-size:14px}
       .tvr.full .review-row.practical{margin-top:12px}
-      .tvr .label{display:flex;align-items:center;gap:7px;font-size:11.5px;line-height:16px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;margin-bottom:6px}
+      .tvr .label{display:flex;align-items:center;gap:7px;font-size:15px;line-height:20px;font-weight:700;margin-bottom:6px}
       .tvr .dot{width:7px;height:7px;border-radius:50%;flex:none}
-      .tvr .chips{display:flex;flex-wrap:wrap;gap:7px;padding:4px 0 6px}.tvr .chip{display:inline-flex;align-items:center;gap:5px;padding:6px 11px;border:1px solid;border-radius:20px;font-size:12.5px;font-weight:600}.tvr .chip b{font-weight:800;font-variant-numeric:tabular-nums}
+      .tvr .chips{display:flex;flex-wrap:wrap;gap:7px;padding:4px 0 6px}.tvr .chip{display:inline-flex;align-items:center;gap:5px;padding:6px 11px;border:1px solid;border-radius:20px;font-size:15px;font-weight:600}.tvr .chip b{font-weight:800;font-variant-numeric:tabular-nums}
     `}</style>
   </div>;
 }

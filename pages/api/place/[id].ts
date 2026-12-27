@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from 'next';
 import { createClient } from '@supabase/supabase-js';
 import { fetchPlaceEvidence } from '../../../lib/placeEvidenceService';
 import { contentViewer } from '../../../lib/contentSafetyServer';
+import { placeTimeZone } from '../../../lib/placeTimeZone';
 import { parseHours, openLineFrom } from '../../../lib/placeHours';
 import {loadCruiseVenueContext,CruiseVenueReadError} from '../../../lib/cruises/venueContext';
 import { getPlaceById } from '../../../lib/typesenseService';
@@ -202,7 +203,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (place.hours != null && place.hours !== '') {
         const parsed = parseHours(place.hours);
         hoursList = parsed.hoursList;
-        openLine = openLineFrom(parsed.byDow, place.timezone);
+        openLine = openLineFrom(parsed.byDow, place.timezone || placeTimeZone(place.latitude, place.longitude));
       }
     } catch { hoursList = []; openLine = ''; }
 
