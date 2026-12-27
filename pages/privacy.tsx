@@ -1,10 +1,8 @@
 import Head from 'next/head';
-import Link from 'next/link';
-import { useTranslation } from 'next-i18next';
 import { serverSideTranslations } from 'next-i18next/serverSideTranslations';
+import PlainPage from '../components/PlainPage';
 
 export default function PrivacyPolicy() {
-  const { t } = useTranslation();
   return (
     <>
       <Head>
@@ -27,16 +25,7 @@ export default function PrivacyPolicy() {
         />
       </Head>
 
-      <div className="legal-page">
-        <header className="legal-header">
-          <Link href="/">
-            <img src="/tavvy-logo-white.png" alt="TavvY" style={{ height: 40, marginBottom: 24 }} />
-          </Link>
-          <h1>Privacy Policy</h1>
-          <p>Last Updated: November 3, 2026</p>
-        </header>
-
-        <main className="legal-content">
+      <PlainPage title="Privacy Policy" under="Last Updated: November 3, 2026" english>
           <p>
             Welcome to TavvY! This Privacy Policy explains how Tavvy ("Tavvy", "TavvY", "we", "us", or "our") 
             collects, uses, and discloses information about you when you use our mobile application (the "App") 
@@ -154,14 +143,7 @@ export default function PrivacyPolicy() {
           <p>
             If you have any questions about this Privacy Policy, please contact us at: <a href="mailto:support@tavvy.com">support@tavvy.com</a>
           </p>
-        </main>
-
-        <footer className="legal-footer">
-          <Link href="/privacy">Privacy Policy</Link>
-          <Link href="/terms">Terms of Service</Link>
-          <Link href="/">Home</Link>
-        </footer>
-      </div>
+      </PlainPage>
     </>
   );
 }

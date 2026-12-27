@@ -1,7 +1,13 @@
+/** Where people land when they close the payment page without paying. */
+import React from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
-import { useThemeContext } from '../../../contexts/ThemeContext';
+import { useRouter } from 'next/router';
+import { serverSideTranslations } from 'next-i18next/serverSideTranslations';
+import StepForm from '../../../components/StepForm';
+import { useReleaseCopy } from '../../../hooks/useReleaseCopy';
 export default function ECardCheckoutCancel() {
-  const { theme } = useThemeContext();
-  return <main style={{minHeight:'100vh',background:theme.background,color:theme.text,padding:'64px 24px'}}><Head><title>Checkout closed | Tavvy</title><meta name="robots" content="noindex" /></Head><div style={{maxWidth:560,margin:'auto'}}><h1>Checkout closed</h1><p>Your drafts are still available. You can check your current plan or return to editing.</p><p><Link href="/ecard/premium/success">Check my plan</Link></p><p><Link href="/app/ecard">Go to my eCards</Link></p><p><Link href="/app/ecard/premium">View plans</Link></p></div></main>;
+  const copy = useReleaseCopy(), router = useRouter(), home = () => void router.push('/app/ecard');
+  return <><Head><title>{`${copy('You did not pay')} | Tavvy`}</title><meta name="robots" content="noindex" /></Head><StepForm step={0} of={0} onBack={home} onClose={home}><section><h1>{copy('You did not pay')}</h1><p className="hint">{copy('Your cards are still saved. You can go Pro any time.')}</p><Link className="main" href="/app/ecard">{copy('Back to your cards')}</Link></section></StepForm></>;
 }
+export const getStaticProps = async ({ locale }: { locale: string }) => ({ props: { ...(await serverSideTranslations(locale, ['common'])) } });

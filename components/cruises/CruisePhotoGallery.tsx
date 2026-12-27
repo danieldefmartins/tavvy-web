@@ -1,10 +1,20 @@
-import React,{useEffect,useState} from 'react';
-import {getCruiseGallery} from '../../lib/cruises/service';
-import {CruiseGalleryPhoto,galleryWithCover} from '../../lib/cruises/gallery';
-import {useReleaseCopy} from '../../hooks/useReleaseCopy';
-export default function CruisePhotoGallery({shipId,cover}:{shipId:string;cover:{url:string;alt:string}|null}){
- const copy=useReleaseCopy(),[photos,setPhotos]=useState<CruiseGalleryPhoto[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(false),[retry,setRetry]=useState(0);
- useEffect(()=>{let active=true;setPhotos([]);setLoading(true);setError(false);getCruiseGallery(shipId).then(rows=>{if(active)setPhotos(rows)}).catch(()=>{if(active)setError(true)}).finally(()=>{if(active)setLoading(false)});return()=>{active=false};},[shipId,retry]);
- const visible=galleryWithCover(photos,cover);
- return <section aria-label={copy('Photos')}><div className="cruise-photo-grid">{visible.map(photo=><figure key={photo.id}><a href={photo.url} target="_blank" rel="noopener noreferrer" aria-label={photo.alt||copy('Photos')}><img loading="lazy" src={photo.url} alt={photo.alt}/></a>{photo.caption&&<figcaption>{photo.caption}</figcaption>}</figure>)}</div>{loading&&<p role="status">{copy('Loading…')}</p>}{error&&<p role="status">{copy('Photos could not be loaded.')} <button type="button" onClick={()=>setRetry(v=>v+1)}>{copy('Try again')}</button></p>}<style jsx>{`.cruise-photo-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}figure{margin:0;min-width:0;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--panel)}img{width:100%;height:300px;object-fit:contain;display:block}a{display:block}figcaption{padding:12px;color:var(--muted);font-size:14px;line-height:1.5}p{color:var(--muted)}button{font:inherit;border:1px solid var(--line);background:var(--panel);color:var(--text);min-height:44px;border-radius:10px;padding:8px 14px;cursor:pointer}:focus-visible{outline:3px solid var(--accent);outline-offset:3px}@media(max-width:600px){.cruise-photo-grid{grid-template-columns:1fr}img{height:auto;max-height:460px}}`}</style></section>;
+/** More photos of the ship. Nothing is shown when the photo at the top is the only one. */
+import React, { useEffect, useState } from 'react';
+import { useReleaseCopy } from '../../hooks/useReleaseCopy';
+import { CruiseGalleryPhoto, galleryWithCover } from '../../lib/cruises/gallery';
+import { getCruiseGallery } from '../../lib/cruises/service';
+
+export default function CruisePhotoGallery({ shipId, cover }: { shipId: string; cover: { url: string; alt: string } | null }) {
+  const copy = useReleaseCopy(), [photos, setPhotos] = useState<CruiseGalleryPhoto[]>([]), [error, setError] = useState(false), [retry, setRetry] = useState(0), [limit, setLimit] = useState(12);
+  useEffect(() => { let active = true; setPhotos([]); setError(false); setLimit(12); getCruiseGallery(shipId).then(rows => { if (active) setPhotos(rows); }).catch(() => { if (active) setError(true); }); return () => { active = false; }; }, [shipId, retry]);
+  const all = galleryWithCover(photos, cover), only = all.length === 1 && !!cover && all[0].url === cover.url && !all[0].caption;
+  if (!error && (!all.length || only)) return null;
+  return <div className="ship-photos"><h2>{copy('Photos')}</h2>
+    {!only && all.length > 0 && <div className="grid">{all.slice(0, limit).map(photo => <figure key={photo.id}><a href={photo.url} target="_blank" rel="noopener noreferrer" aria-label={photo.alt || copy('Photo')}><img loading="lazy" src={photo.url} alt={photo.alt} /></a>{photo.caption && <figcaption>{photo.caption}</figcaption>}</figure>)}</div>}
+    {all.length > limit && <button type="button" className="main soft" onClick={() => setLimit(limit + 12)}>{copy('Show more')}</button>}
+    {error && <p className="note" role="alert">{copy('Photos could not be loaded.')} <button type="button" className="text" onClick={() => setRetry(retry + 1)}>{copy('Try again')}</button></p>}
+    <style jsx global>{`
+.ship-photos .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.ship-photos figure{margin:0;min-width:0}.ship-photos a{display:block}.ship-photos img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:18px;background:var(--panel)}.ship-photos figcaption{padding:8px 4px;font-size:15px;line-height:1.4;color:var(--muted)}.ship-photos .main{display:block;margin-inline:auto}.ship-photos .note .text{padding:0}
+@media(min-width:760px){.ship-photos .grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+    `}</style></div>;
 }

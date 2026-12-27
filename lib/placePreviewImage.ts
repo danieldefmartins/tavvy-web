@@ -36,6 +36,8 @@ export function categoryImageGroup(place: PreviewPlace): string {
 }
 export function categoryImageForPlace(place: PreviewPlace): string {
   const group = categoryImageGroup(place);
+  // A ride is a ride, never a cinema or a bowling alley.
+  if (group === 'entertainment' && /\brides?\b|coaster|theme.park|amusement/i.test([place.subcategory, place.tavvy_subcategory, place.category, place.tavvy_category].filter(Boolean).join(' ').replace(/_/g, ' '))) return '/images/features-v2/rides.jpg';
   let hash = 2166136261;
   for (const char of place.id) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
   let index = (hash >>> 0) % 5 + 1;

@@ -12,7 +12,7 @@ import PublicCardUnavailable from '../components/ecard/PublicCardUnavailable';
 import { lookupPublicCard, PUBLIC_CARD_UNAVAILABLE, setPublicCardErrorStatus } from '../lib/ecard/publicLookup';
 
 export default function PublicCardPage(props: PageProps) {
-  return props.error === PUBLIC_CARD_UNAVAILABLE ? <PublicCardUnavailable /> : <PublicCardView {...props} />;
+  return props.error ? <PublicCardUnavailable missing={props.error !== PUBLIC_CARD_UNAVAILABLE} /> : <PublicCardView {...props} />;
 }
 
 // Server-side data fetching

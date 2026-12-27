@@ -38,8 +38,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const current = evidence.get(place.id);
       const topSignals = current ? currentEvidenceSignals(current) : [];
       return { ...place, topSignals, signals: topSignals.map(signal => ({ bucket: signal.label, tap_total: signal.count, category: signal.category })),
-        reviewSummary: buildPlaceReviewSummary(current, { category: place.tavvy_category || place.category, subcategory: place.subcategory }, deferEvidence && !place.id.startsWith('fsq:') ? 'loading' : current?.dataStatus || 'unavailable'),
-        evidenceStatus: deferEvidence && !place.id.startsWith('fsq:') ? 'loading' : current?.dataStatus || 'unavailable',
+        reviewSummary: buildPlaceReviewSummary(current, { category: place.tavvy_category || place.category, subcategory: place.subcategory }, deferEvidence && !place.id.startsWith('fsq:') ? 'loading' : current?.dataStatus || (place.id.startsWith('fsq:') ? 'empty' : 'unavailable')),
+        evidenceStatus: deferEvidence && !place.id.startsWith('fsq:') ? 'loading' : current?.dataStatus || (place.id.startsWith('fsq:') ? 'empty' : 'unavailable'),
         ...(!deferEvidence && need ? { matchScore: matchNeed(current, need).score, matchReason: matchNeed(current, need).reason } : {}) };
     });
     if (need && !deferEvidence) suggestions.sort((a, b) => (b.matchScore ?? -1) - (a.matchScore ?? -1));

@@ -67,6 +67,17 @@ function parseUsLocation(value: string): { city: string; region?: string; countr
   return { city: location };
 }
 
+// "pizza boston" or "sushi miami": a plain kind of place followed by a well-known city is a place to look in.
+// Anything else keeps its full name, so "Boston Pizza" and "Riva Cucina" stay businesses.
+const KINDS = new Set(['pizza', 'pizzeria', 'sushi', 'coffee', 'cafe', 'cafes', 'breakfast', 'brunch', 'lunch', 'dinner', 'burger', 'burgers', 'tacos', 'ramen', 'bbq', 'steak', 'seafood', 'food', 'restaurant', 'restaurants', 'bar', 'bars', 'bakery', 'dessert', 'ice cream', 'hotel', 'hotels', 'museum', 'museums', 'park', 'parks', 'gym', 'gyms', 'spa', 'shopping', 'italian food', 'mexican food', 'chinese food', 'thai food', 'indian food', 'japanese food', 'brazilian food', 'italian restaurant', 'italian restaurants', 'mexican restaurant', 'mexican restaurants', 'chinese restaurant', 'chinese restaurants', 'thai restaurant', 'thai restaurants', 'indian restaurant', 'indian restaurants', 'japanese restaurant', 'japanese restaurants', 'brazilian restaurant', 'brazilian restaurants', 'coffee shop', 'coffee shops']);
+const CITIES: Record<string, string> = { 'atlanta': 'GA', 'austin': 'TX', 'baltimore': 'MD', 'boston': 'MA', 'charlotte': 'NC', 'chicago': 'IL', 'dallas': 'TX', 'denver': 'CO', 'detroit': 'MI', 'fort lauderdale': 'FL', 'houston': 'TX', 'las vegas': 'NV', 'los angeles': 'CA', 'miami': 'FL', 'minneapolis': 'MN', 'nashville': 'TN', 'new orleans': 'LA', 'new york': 'NY', 'orlando': 'FL', 'philadelphia': 'PA', 'phoenix': 'AZ', 'pittsburgh': 'PA', 'portland': 'OR', 'san antonio': 'TX', 'san diego': 'CA', 'san francisco': 'CA', 'san jose': 'CA', 'seattle': 'WA', 'tampa': 'FL' };
+const titleCase = (value: string) => value.replace(/\b\w/g, letter => letter.toUpperCase());
+function parseKindAndCity(value: string) {
+  const lower = value.toLowerCase().replace(/\s+/g, ' ');
+  for (const [city, region] of Object.entries(CITIES)) if (lower.endsWith(` ${city}`) && KINDS.has(lower.slice(0, -city.length - 1))) return { placeName: lower.slice(0, -city.length - 1), city: titleCase(city), region, country: 'US' };
+  return undefined;
+}
+
 /**
  * Parse a natural language search query
  */
@@ -147,6 +158,9 @@ export function parseSearchQuery(query: string): ParsedQuery {
     };
     return result;
   }
+
+  const kindAndCity = parseKindAndCity(trimmed);
+  if (kindAndCity) return { ...kindAndCity, isParsed: true, originalQuery: query };
 
   // No pattern matched - return as plain place name
   return {

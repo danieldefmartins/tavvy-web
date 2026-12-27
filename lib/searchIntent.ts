@@ -37,9 +37,9 @@ export function resolveSearchIntent(query: string, context: SearchContext = {}):
   // A named destination in the submitted query always takes priority over device coordinates.
   const named = parsed.city ? parsed : !parsed.useCurrentLocation && context.location?.trim() ? parseSearchQuery(`${parsed.placeName} in ${context.location.trim()}`) : undefined;
   if (named?.city) return { query: named.placeName, city: named.city, region: named.region, country: named.country, kind: 'named', label: [named.city, named.region].filter(Boolean).join(', '), needsLocation: false };
-  if (parsed.useCurrentLocation || context.mode === 'current') return { query: parsed.placeName, kind: 'current', coordinates, radiusKm: context.radiusKm || 50, label: coordinates ? 'Near me · within 50 km' : 'Current location needed', needsLocation: !coordinates };
+  if (parsed.useCurrentLocation || context.mode === 'current') return { query: parsed.placeName, kind: 'current', coordinates, radiusKm: context.radiusKm || 50, label: coordinates ? 'Near you' : 'Current location needed', needsLocation: !coordinates };
   if (context.mode === 'map' && coordinates) return { query: parsed.placeName, kind: 'map', coordinates, bounds: context.bounds, radiusKm: context.radiusKm || 50, label: 'This map area', needsLocation: false };
-  if (coordinates && context.mode !== 'anywhere') return { query: parsed.placeName, kind: 'current', coordinates, radiusKm: context.radiusKm || 50, label: 'Near me · within 50 km', needsLocation: false };
+  if (coordinates && context.mode !== 'anywhere') return { query: parsed.placeName, kind: 'current', coordinates, radiusKm: context.radiusKm || 50, label: 'Near you', needsLocation: false };
   return { query: parsed.placeName, kind: 'anywhere', label: 'Any location', needsLocation: false };
 }
 /** Context for a new typed query. Explicit relative intent cannot inherit a prior map center. */

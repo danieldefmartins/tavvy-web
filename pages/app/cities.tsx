@@ -1,395 +1,58 @@
-/**
- * Cities Browse Screen
- * Browse and rate cities
- */
-
-import React, { useState, useEffect } from 'react';
+/** Every city we have a page for. The ones we picked come first, then the biggest. */
+import React, { useEffect, useState } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
-import { useRouter } from 'next/router';
-import { useThemeContext } from '../../contexts/ThemeContext';
-import AppLayout from '../../components/AppLayout';
-import { supabase } from '../../lib/supabaseClient';
-import { loadActiveCities, matchesCity } from '../../lib/cities';
-import { spacing, borderRadius } from '../../constants/Colors';
-import { FiSearch, FiMapPin, FiChevronRight } from 'react-icons/fi';
-import { useTranslation } from 'next-i18next';
 import { serverSideTranslations } from 'next-i18next/serverSideTranslations';
+import { IoBusinessOutline, IoSearch } from 'react-icons/io5';
+import AppLayout from '../../components/AppLayout';
+import StepForm from '../../components/StepForm';
 import ToolHeader from '../../components/ToolHeader';
+import { useReleaseCopy } from '../../hooks/useReleaseCopy';
+import { CityRecord, loadActiveCities, matchesCity } from '../../lib/cities';
+import { supabase } from '../../lib/supabaseClient';
 
-interface City {
-  id: string;
-  name: string;
-  slug?: string;
-  state?: string;
-  country?: string;
-  cover_image_url?: string;
-  thumbnail_image_url?: string;
-  total_signals?: number;
-  population?: number;
-  culture?: string;
-  best_time_to_visit?: string;
+const PAGE = 24;
+/** The first sentence, cut at a word when it is long. */
+const oneLine = (text?: string) => {
+  const all = (text || '').replace(/\s+/g, ' ').trim(), first = all.match(/^.{20,}?[.!?](?=\s|$)/)?.[0] || all;
+  return first.length <= 64 ? first : `${first.slice(0, 63).replace(/[\s,;:]*\S*$/, '')}…`;
+};
+const where = (city: CityRecord) => Array.from(new Set([city.state || city.region, city.country].filter(Boolean))).join(', ');
+const photo = (city: CityRecord) => city.cover_image_url || city.thumbnail_image_url;
+
+export default function CitiesPage() {
+  const copy = useReleaseCopy();
+  const [cities, setCities] = useState<CityRecord[]>([]), [state, setState] = useState<'loading' | 'ready' | 'error'>('loading'), [retry, setRetry] = useState(0), [text, setText] = useState(''), [count, setCount] = useState(PAGE);
+  useEffect(() => { let live = true; setState('loading'); loadActiveCities(supabase).then(rows => { if (live) { setCities(rows); setState('ready'); } }).catch(() => { if (live) setState('error'); }); return () => { live = false; }; }, [retry]);
+  const picked = text.trim() ? [] : cities.filter(city => city.is_featured), shown = cities.filter(city => !picked.includes(city) && (!text.trim() || matchesCity(city, text)));
+  return <AppLayout><Head><title>{`${copy('Cities')} | Tavvy`}</title><meta name="description" content="Explore cities on Tavvy" /></Head><ToolHeader title="Cities" />
+    <div className="cities"><StepForm step={0} of={0} onBack={() => {}} onClose={() => {}}><section>
+      <h1>{copy('Get to know a new city.')}</h1>
+      {state === 'loading' ? <p className="hint" role="status">{copy('Loading…')}</p> : state === 'error' ? <><p className="note" role="alert">{copy('We could not load this. Check your internet and try again.')}</p><button type="button" className="text" onClick={() => setRetry(retry + 1)}>{copy('Try again')}</button></>
+        : !cities.length ? <p className="note">{copy('There are no cities here yet.')}</p>
+        : <><label className="search"><IoSearch size={20} /><input type="search" aria-label={copy('Search cities')} placeholder={copy('City, state or country')} value={text} onChange={event => { setText(event.target.value); setCount(PAGE); }} /></label>
+          {!!picked.length && <div className="picked">{picked.map(city => <Link key={city.id} href={`/app/city/${city.id}`}><span className="big">{photo(city) ? <img src={photo(city)} alt="" loading="lazy" /> : <IoBusinessOutline size={34} />}</span><b>{city.name}</b><small>{city.state || city.region || city.country}</small>{city.culture && <span className="why">{oneLine(city.culture)}</span>}</Link>)}</div>}
+          {!!shown.length && <div className="events">{shown.slice(0, count).map(city => <Link key={city.id} href={`/app/city/${city.id}`}><span className="pic">{photo(city) ? <img src={photo(city)} alt="" loading="lazy" /> : <IoBusinessOutline size={26} />}</span><span className="tx"><b>{city.name}</b><small>{where(city)}</small></span></Link>)}</div>}
+          {shown.length > count && <button type="button" className="main soft" onClick={() => setCount(count + PAGE)}>{copy('Show more')}</button>}
+          {!shown.length && !picked.length && <><p className="note">{copy('Nothing matches that. Try another word.')}</p><button type="button" className="main" onClick={() => setText('')}>{copy('Show all cities')}</button></>}</>}
+    </section></StepForm></div>
+    <style jsx global>{`
+.cities .ask section{max-width:1080px}
+.cities .search,.cities .main,.cities .note{max-width:600px;box-sizing:border-box}.cities .main{display:block;margin-inline:auto}
+.cities .events{margin-top:16px}.cities .events small{display:block;line-height:1.4}
+.cities .strip{flex-wrap:nowrap;overflow-x:auto;margin:14px -20px 0;padding:2px 20px;scrollbar-width:none}.cities .strip::-webkit-scrollbar{display:none}.cities .strip .chip{flex:none}
+.cities a:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+@media(min-width:760px){.cities .events{grid-template-columns:repeat(auto-fill,minmax(310px,1fr))}.cities .strip{flex-wrap:wrap;margin-inline:0;padding-inline:0}}
+.cities .picked{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x proximity;margin:16px -20px 0;padding:2px 20px 4px;scrollbar-width:none}
+.cities .picked::-webkit-scrollbar{display:none}
+.cities .picked a{flex:none;width:260px;scroll-snap-align:center;box-sizing:border-box;padding:10px 10px 16px;border-radius:22px;background:var(--panel);color:var(--text);text-decoration:none}
+.cities .picked .big{display:grid;place-items:center;height:150px;border-radius:14px;overflow:hidden;background:var(--tint);color:var(--link);margin-bottom:12px}
+.cities .picked img{width:100%;height:100%;object-fit:cover}
+.cities .picked b,.cities .picked small,.cities .picked .why{display:block;padding-inline:8px}
+.cities .picked b{font-size:19px;line-height:1.25}
+.cities .picked small{font-size:15px;color:var(--muted);margin-top:2px}
+.cities .picked .why{font-size:15px;line-height:1.4;margin-top:8px}
+@media(min-width:760px){.cities .picked{margin-inline:0;padding-inline:2px}}
+    `}</style></AppLayout>;
 }
-
-const CITY_FALLBACK_IMG = 'https://images.unsplash.com/photo-1477959858617-67f85cf4f1df?w=600';
-
-export default function CitiesBrowseScreen() {
-  const router = useRouter();
-  const { locale } = router;
-  const { theme, isDark } = useThemeContext();
-  const { t } = useTranslation('common');
-  const [cities, setCities] = useState<City[]>([]);
-  const [featured, setFeatured] = useState<City[]>([]);
-  const [loadError, setLoadError] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState('');
-
-  useEffect(() => {
-    fetchCities();
-
-  }, []);
-
-  const handleBackPress = () => {
-    router.push('/app');
-  };
-
-  const fetchCities = async () => {
-    setLoading(true); setLoadError('');
-    try {
-      const data = await loadActiveCities(supabase);
-      setCities(data);
-      setFeatured(data.filter(city => city.is_featured));
-    } catch (error) {
-      setCities([]); setFeatured([]);
-      setLoadError('Cities could not be loaded. Please try again.');
-    } finally { setLoading(false); }
-  };
-  const filteredCities = cities.filter(city => matchesCity(city, searchQuery));
-
-  return (
-    <AppLayout>
-      <Head>
-        <title>Cities | TavvY</title>
-        <meta name="description" content="Explore and rate cities on TavvY" />
-      </Head>
-
-        <div className="cities-screen" style={{ backgroundColor: theme.background }}>
-          <ToolHeader title="Cities" subtitle="Discover urban adventures.">
-            <div style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '0 14px', minHeight: 48, borderRadius: 14, background: theme.surface, border: `1px solid ${theme.border}` }}>
-              <FiSearch aria-hidden color={theme.textSecondary} />
-              <input type="search" aria-label="Search cities" placeholder="Search cities..." value={searchQuery} onChange={event => setSearchQuery(event.target.value)} style={{ minWidth: 0, width: '100%', minHeight: 44, background: 'transparent', color: theme.text, border: 0, fontSize: 16 }} />
-            </div>
-          </ToolHeader>
-
-          {/* Featured This Month */}
-          {!searchQuery && featured.length > 0 && (
-            <section className="featured-section">
-              <div className="featured-head">
-                <span className="featured-kicker">★ Featured cities</span>
-                <h2 style={{ color: theme.text }}>Explore featured cities</h2>
-                <p className="featured-sub" style={{ color: theme.textSecondary }}>
-                  Discover cities and their local culture.
-                </p>
-              </div>
-              <div className="featured-scroll">
-                {featured.map((city) => {
-                  const meta = { event: city.best_time_to_visit, reason: city.culture };
-                  return (
-                    <Link
-                      key={city.id}
-                      href={`/app/city/${city.id}`}
-                      locale={locale}
-                      className="feature-card"
-                      style={{
-                        flex: '0 0 82vw',
-                        maxWidth: 420,
-                        scrollSnapAlign: 'start',
-                        background: isDark ? 'rgba(255,255,255,0.05)' : '#fff',
-                        borderColor: isDark ? 'rgba(255,255,255,0.08)' : '#EDEDED',
-                      }}
-                    >
-                      <div className="feature-card-media">
-                        <img
-                          src={city.cover_image_url || CITY_FALLBACK_IMG}
-                          alt={city.name}
-                          className="feature-card-img"
-                          onError={(e) => { if (!e.currentTarget.src.includes('photo-1477959858617')) e.currentTarget.src = CITY_FALLBACK_IMG; }}
-                        />
-                        <span className="feature-card-badge">Featured</span>
-                      </div>
-                      <div className="feature-card-body">
-                        <h3 className="feature-card-title" style={{ color: theme.text }}>{city.name}</h3>
-                        <span className="feature-card-loc" style={{ color: theme.textSecondary }}>
-                          <FiMapPin size={11} /> {city.state}
-                        </span>
-                        {meta.event && <span className="feature-card-event">{meta.event}</span>}
-                        {meta.reason && (
-                          <p className="feature-card-reason" style={{ color: theme.textSecondary }}>{meta.reason}</p>
-                        )}
-                        <span className="feature-card-cta">Read about {city.name} →</span>
-                      </div>
-                    </Link>
-                  );
-                })}
-              </div>
-            </section>
-          )}
-
-          {/* Cities List */}
-          <section className="cities-section">
-            <h2 style={{ color: theme.text }}>
-              {searchQuery ? 'Search Results' : 'All Cities'}
-            </h2>
-            
-            {loadError ? (<div role="alert" className="empty-state"><p>{loadError}</p><button onClick={fetchCities}>Retry</button></div>) : loading ? (
-              <div className="loading-container">
-                <div className="loading-spinner" />
-              </div>
-            ) : filteredCities.length === 0 ? (
-              <div className="empty-state">
-                <span>🏙️</span>
-                <p style={{ color: theme.textSecondary }}>No cities found</p>
-              </div>
-            ) : (
-              <div className="cities-list">
-                {filteredCities.map((city) => (
-                  <Link
-                    key={city.id}
-                    href={`/app/city/${city.id}`}
-                    locale={locale}
-                    className="city-row"
-                    style={{
-                      display: 'block',
-                      overflow: 'hidden',
-                      padding: 14,
-                      borderRadius: 18,
-                      border: `1px solid ${isDark ? 'rgba(255,255,255,0.07)' : '#EDEDED'}`,
-                      background: isDark ? 'rgba(255,255,255,0.04)' : '#fff',
-                      textDecoration: 'none',
-                      boxShadow: '0 2px 12px rgba(0,0,0,0.06)',
-                    }}
-                  >
-                    <img
-                      src={city.cover_image_url || city.thumbnail_image_url || CITY_FALLBACK_IMG}
-                      alt={city.name}
-                      onError={(e) => { if (!e.currentTarget.src.includes('photo-1477959858617')) e.currentTarget.src = CITY_FALLBACK_IMG; }}
-                      style={{ float: 'right', width: 120, height: 120, borderRadius: 14, objectFit: 'cover', margin: '0 0 10px 14px' }}
-                    />
-                    <h3 style={{ color: theme.text, fontSize: 17, fontWeight: 700, margin: '0 0 2px', letterSpacing: '-0.2px' }}>
-                      {city.name}
-                    </h3>
-                    <div style={{ color: theme.textSecondary, fontSize: 12, marginBottom: 7 }}>
-                      <FiMapPin size={11} style={{ verticalAlign: -1, marginRight: 3 }} />
-                      {city.state}, {city.country || ''}
-                    </div>
-                    {city.culture && (
-                      <p style={{ color: theme.textSecondary, fontSize: 13, lineHeight: 1.5, margin: 0 }}>
-                        {city.culture.length > 240 ? city.culture.slice(0, 240).trim() + '…' : city.culture}
-                      </p>
-                    )}
-                    {city.best_time_to_visit && (
-                      <div style={{ color: isDark ? '#D7B3F0' : '#8A05BE', fontSize: 11, fontWeight: 600, marginTop: 8, clear: 'both' }}>
-                        Best time to visit: {city.best_time_to_visit}
-                      </div>
-                    )}
-                  </Link>
-                ))}
-              </div>
-            )}
-          </section>
-        </div>
-
-        <style jsx>{`
-          .cities-screen {
-            min-height: 100vh;
-            padding-bottom: 100px;
-          }
-          
-          .cities-header {
-            padding: ${spacing.lg}px;
-            padding-top: max(${spacing.lg}px, env(safe-area-inset-top));
-          }
-          
-          .header-content h1 {
-            font-size: 28px;
-            font-weight: 700;
-            margin: 0 0 4px;
-          }
-          
-          .header-content p {
-            font-size: 14px;
-            margin: 0 0 ${spacing.lg}px;
-          }
-          
-          .search-container {
-            display: flex;
-            align-items: center;
-            gap: ${spacing.sm}px;
-            padding: 12px 16px;
-            border-radius: ${borderRadius.md}px;
-          }
-          
-          .search-container input {
-            flex: 1;
-            border: none;
-            background: transparent;
-            font-size: 16px;
-            outline: none;
-          }
-          
-          .featured-section {
-            padding: 4px ${spacing.lg}px ${spacing.xl}px;
-          }
-
-          .featured-head { margin-bottom: 6px; }
-
-          .featured-kicker {
-            display: inline-block;
-            font-size: 11px;
-            font-weight: 700;
-            letter-spacing: 0.6px;
-            text-transform: uppercase;
-            color: ${isDark ? '#D7B3F0' : '#8A05BE'};
-            margin-bottom: 6px;
-          }
-
-          .featured-section h2 {
-            font-size: 22px;
-            font-weight: 800;
-            letter-spacing: -0.4px;
-            margin: 0 0 4px;
-          }
-
-          .featured-sub {
-            font-size: 13px;
-            margin: 0;
-            line-height: 1.4;
-          }
-
-          .featured-scroll {
-            display: flex;
-            gap: 12px;
-            overflow-x: auto;
-            scroll-snap-type: x mandatory;
-            padding: 14px 0 4px;
-            -webkit-overflow-scrolling: touch;
-            scrollbar-width: none;
-          }
-
-          .featured-scroll::-webkit-scrollbar { display: none; }
-
-          :global(.feature-card) {
-            display: flex;
-            flex-direction: column;
-            flex: 0 0 90vw;
-            max-width: 480px;
-            scroll-snap-align: start;
-            border-radius: 20px;
-            overflow: hidden;
-            text-decoration: none;
-            border: 1px solid transparent;
-            box-shadow: 0 10px 26px rgba(0,0,0,0.22);
-            transition: transform 0.2s ease;
-          }
-          :global(.feature-card):hover { transform: translateY(-3px); }
-
-          .feature-card-media { position: relative; height: 190px; }
-          .feature-card-img { width: 100%; height: 100%; object-fit: cover; display: block; }
-          .feature-card-badge {
-            position: absolute;
-            top: 10px;
-            left: 10px;
-            background: rgba(138,5,190,0.92);
-            color: #fff;
-            font-size: 10px;
-            font-weight: 700;
-            letter-spacing: 0.4px;
-            text-transform: uppercase;
-            padding: 4px 10px;
-            border-radius: 999px;
-            backdrop-filter: blur(4px);
-          }
-          .feature-card-body {
-            padding: 14px 14px 16px;
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
-          }
-          .feature-card-title { font-size: 18px; font-weight: 800; margin: 0; letter-spacing: -0.3px; }
-          .feature-card-loc { font-size: 12px; display: flex; align-items: center; gap: 4px; }
-          .feature-card-event {
-            align-self: flex-start;
-            margin-top: 4px;
-            font-size: 11px;
-            font-weight: 700;
-            color: ${isDark ? '#43D8CA' : '#006B72'};
-            background: rgba(0,194,203,0.12);
-            padding: 3px 9px;
-            border-radius: 999px;
-          }
-          .feature-card-reason { font-size: 13px; line-height: 1.45; margin: 6px 0 0; }
-          .feature-card-cta { margin-top: 10px; font-size: 13px; font-weight: 700; color: ${isDark ? '#D7B3F0' : '#8A05BE'}; }
-          
-          .cities-section {
-            padding: 0 ${spacing.lg}px;
-          }
-          
-          .cities-section h2 {
-            font-size: 18px;
-            font-weight: 600;
-            margin: 0 0 ${spacing.md}px;
-          }
-          
-          .loading-container {
-            display: flex;
-            justify-content: center;
-            padding: 40px;
-          }
-          
-          .loading-spinner {
-            width: 32px;
-            height: 32px;
-            border: 3px solid ${theme.surface};
-            border-top-color: ${theme.primary};
-            border-radius: 50%;
-            animation: spin 1s linear infinite;
-          }
-          
-          @keyframes spin { to { transform: rotate(360deg); } }
-          
-          .empty-state {
-            text-align: center;
-            padding: 40px;
-          }
-          
-          .empty-state span {
-            font-size: 48px;
-            display: block;
-            margin-bottom: ${spacing.md}px;
-          }
-          
-          .cities-list {
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-          }
-
-          /* Row layout is inline (styled-jsx scoping is unreliable on this page);
-             this only adds a hover nicety. */
-          :global(.city-row) { transition: transform 0.15s ease, box-shadow 0.15s ease; }
-          :global(.city-row):hover {
-            transform: translateY(-2px);
-            box-shadow: 0 8px 22px rgba(0,0,0,0.14) !important;
-          }
-        `}</style>
-      </AppLayout>
-  );
-}
-
-export async function getStaticProps({ locale }: { locale: string }) {
-  return {
-    props: {
-      ...(await serverSideTranslations(locale, ['common'])),
-    },
-  };
-}
+export const getStaticProps = async ({ locale }: { locale: string }) => ({ props: { ...(await serverSideTranslations(locale ?? 'en', ['common'])) } });

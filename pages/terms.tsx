@@ -1,10 +1,8 @@
 import Head from 'next/head';
-import Link from 'next/link';
-import { useTranslation } from 'next-i18next';
 import { serverSideTranslations } from 'next-i18next/serverSideTranslations';
+import PlainPage from '../components/PlainPage';
 
 export default function TermsOfService() {
-  const { t } = useTranslation();
   return (
     <>
       <Head>
@@ -27,16 +25,7 @@ export default function TermsOfService() {
         />
       </Head>
 
-      <div className="legal-page">
-        <header className="legal-header">
-          <Link href="/">
-            <img src="/tavvy-logo-white.png" alt="TavvY" style={{ height: 40, marginBottom: 24 }} />
-          </Link>
-          <h1>Terms of Service</h1>
-          <p>Last Updated: November 3, 2026</p>
-        </header>
-
-        <main className="legal-content">
+      <PlainPage title="Terms of Service" under="Last Updated: November 3, 2026" english>
           <p>
             Welcome to TavvY! These Terms of Service ("Terms") govern your access to and use of the TavvY mobile 
             application and related services (collectively, the "Services") provided by Tavvy ("Tavvy", "TavvY", "we", 
@@ -161,14 +150,7 @@ export default function TermsOfService() {
           <p>
             If you have any questions about these Terms, please contact us at: <a href="mailto:support@tavvy.com">support@tavvy.com</a>
           </p>
-        </main>
-
-        <footer className="legal-footer">
-          <Link href="/privacy">Privacy Policy</Link>
-          <Link href="/terms">Terms of Service</Link>
-          <Link href="/">Home</Link>
-        </footer>
-      </div>
+      </PlainPage>
     </>
   );
 }

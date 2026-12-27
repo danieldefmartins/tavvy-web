@@ -6,16 +6,14 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { useReleaseCopy } from '../../hooks/useReleaseCopy';
-import { IoPlay, IoPause, IoPlayBack, IoPlayForward, IoHeadset } from 'react-icons/io5';
+import { IoPlay, IoPause, IoPlayBack, IoPlayForward } from 'react-icons/io5';
 
-const TEAL = '#0D9488';
 const SPEEDS = [1.0, 1.25, 1.5, 2.0, 0.75];
 type Voice = 'female' | 'male';
 
 interface AudioPlayerProps {
   femaleUrl?: string | null;
   maleUrl?: string | null;
-  isDark?: boolean;
   durationSeconds?: number | null;
 }
 
@@ -26,7 +24,7 @@ function fmt(s: number): string {
   return `${m}:${sec.toString().padStart(2, '0')}`;
 }
 
-export default function AudioPlayer({ femaleUrl, maleUrl, isDark = false, durationSeconds }: AudioPlayerProps) {
+export default function AudioPlayer({ femaleUrl, maleUrl, durationSeconds }: AudioPlayerProps) {
   const copy = useReleaseCopy();
   const ref = useRef<HTMLAudioElement>(null);
   const resume = useRef<{ t: number; play: boolean } | null>(null);
@@ -45,7 +43,7 @@ export default function AudioPlayer({ femaleUrl, maleUrl, isDark = false, durati
     const audio = ref.current;
     return () => { audio?.pause(); };
   }, [src]);
-  if (!src) return <div style={{ padding: 16, borderRadius: 16, margin: '20px 0', background: isDark ? '#163837' : '#F0FDFA', color: isDark ? '#99F6E4' : '#115E59' }}><strong>{copy('Listen to this article')}</strong><p>{copy('Audio is not available for this article yet.')}</p></div>;
+  if (!src) return <p className="hint">{copy('Audio is not available for this article yet.')}</p>;
 
   const hasBoth = !!femaleUrl && !!maleUrl;
 
@@ -91,57 +89,23 @@ export default function AudioPlayer({ femaleUrl, maleUrl, isDark = false, durati
     if (a) a.currentTime = Math.max(0, Math.min(dur || a.duration || 0, a.currentTime + d));
   };
 
-  const bg = isDark ? 'rgba(13,148,136,0.16)' : '#F0FDFA';
-  const border = isDark ? 'rgba(94,234,212,0.25)' : '#CCFBF1';
-  const textColor = isDark ? '#5EEAD4' : '#115E59';
-  const track = isDark ? 'rgba(255,255,255,0.15)' : '#CCFBF1';
-  const pct = dur > 0 ? (cur / dur) * 100 : 0;
-
-  const iconBtn: React.CSSProperties = { background: 'transparent', border: 'none', cursor: 'pointer', color: textColor, display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: 44, minHeight: 44, padding: 2 };
-  const voiceTab = (active: boolean): React.CSSProperties => ({
-    fontSize: 12, fontWeight: 700, minHeight: 44, padding: '3px 12px', borderRadius: 999, cursor: 'pointer', border: 'none',
-    background: active ? TEAL : 'transparent', color: active ? '#fff' : textColor,
-  });
-
   return (
-    <div style={{ background: bg, border: `1px solid ${border}`, borderRadius: 16, padding: 14, margin: '20px 0' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <IoHeadset size={14} color={textColor} />
-          <span style={{ color: textColor, fontWeight: 700, fontSize: 13 }}>{copy('Listen to this article')}</span>
-        </div>
-        {hasBoth && (
-          <div style={{ display: 'flex', gap: 2, background: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(13,148,136,0.08)', borderRadius: 999, padding: 2 }}>
-            <button aria-pressed={activeVoice === 'female'} style={voiceTab(activeVoice === 'female')} onClick={() => switchVoice('female')}>{copy('Female')}</button>
-            <button aria-pressed={activeVoice === 'male'} style={voiceTab(activeVoice === 'male')} onClick={() => switchVoice('male')}>{copy('Male')}</button>
-          </div>
-        )}
-      </div>
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-        <button
-          onClick={toggle}
-          aria-label={copy(playing ? 'Pause' : 'Play')}
-          style={{ width: 50, height: 50, borderRadius: 999, background: TEAL, border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0, boxShadow: '0 4px 14px rgba(13,148,136,0.45)' }}
-        >
-          {loading ? <span style={{ color: '#fff', fontSize: 18 }}>…</span> : playing ? <IoPause size={22} color="#fff" /> : <IoPlay size={22} color="#fff" style={{ marginLeft: 2 }} />}
-        </button>
-
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <input type="range" aria-label={copy('Audio position')} aria-valuetext={`${fmt(cur)} / ${fmt(dur)}`} min={0} max={Math.max(0, dur)} step={0.1} value={Math.max(0, Math.min(cur, dur))} disabled={!dur} onChange={seek} style={{ width: '100%', minHeight: 44, accentColor: TEAL, cursor: 'pointer' }} />
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 4, marginTop: 7 }}>
-            <span style={{ fontSize: 11, color: textColor, minWidth: 34 }}>{fmt(cur)}</span>
-            <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-              <button onClick={() => skip(-15)} aria-label={copy('Back 15 seconds')} style={iconBtn}><IoPlayBack size={16} /></button>
-              <button onClick={cycleSpeed} aria-label={copy('Playback speed')} style={{ fontSize: 11, fontWeight: 700, color: textColor, background: 'transparent', border: `1px solid ${border}`, borderRadius: 999, padding: '2px 9px', minWidth: 44, minHeight: 44, cursor: 'pointer' }}>{SPEEDS[speedIdx]}x</button>
-              <button onClick={() => skip(15)} aria-label={copy('Forward 15 seconds')} style={iconBtn}><IoPlayForward size={16} /></button>
-            </div>
-            <span style={{ fontSize: 11, color: textColor, minWidth: 34, textAlign: 'right' }}>{fmt(dur)}</span>
-          </div>
+    <div className="listen">
+      <h2>{copy('Listen to this article')}</h2>
+      <div className="play">
+        <button type="button" className="go" onClick={toggle} aria-label={copy(playing ? 'Pause' : 'Play')}>{loading ? '…' : playing ? <IoPause size={24} /> : <IoPlay size={24} />}</button>
+        <div className="line">
+          <input type="range" aria-label={copy('Audio position')} aria-valuetext={`${fmt(cur)} / ${fmt(dur)}`} min={0} max={Math.max(0, dur)} step={0.1} value={Math.max(0, Math.min(cur, dur))} disabled={!dur} onChange={seek} />
+          <div className="times"><span>{fmt(cur)}</span><span>{fmt(dur)}</span></div>
         </div>
       </div>
-
-      {error && <p role="alert" style={{ color: textColor, fontSize: 13 }}>{copy('Audio could not play. Tap Play to try again.')}</p>}
+      <div className="more">
+        <button type="button" onClick={() => skip(-15)} aria-label={copy('Back 15 seconds')}><IoPlayBack size={18} aria-hidden />15s</button>
+        <button type="button" onClick={cycleSpeed} aria-label={copy('Playback speed')}>{SPEEDS[speedIdx]}×</button>
+        <button type="button" onClick={() => skip(15)} aria-label={copy('Forward 15 seconds')}>15s<IoPlayForward size={18} aria-hidden /></button>
+      </div>
+      {hasBoth && <div className="chips"><button type="button" className={`chip ${activeVoice === 'female' ? 'on' : ''}`} aria-pressed={activeVoice === 'female'} onClick={() => switchVoice('female')}>{copy('Female')}</button><button type="button" className={`chip ${activeVoice === 'male' ? 'on' : ''}`} aria-pressed={activeVoice === 'male'} onClick={() => switchVoice('male')}>{copy('Male')}</button></div>}
+      {error && <p role="alert">{copy('Audio could not play. Tap Play to try again.')}</p>}
       <audio
         ref={ref}
         key={src}
@@ -157,6 +121,14 @@ export default function AudioPlayer({ femaleUrl, maleUrl, isDark = false, durati
         onPause={() => setPlaying(false)}
         onEnded={() => { setPlaying(false); setCur(0); }}
       />
+      <style jsx global>{`
+.listen{margin-top:20px;padding:16px 18px;border-radius:20px;background:var(--panel);color:var(--text)}
+.ask .listen h2{margin:0 0 10px}
+.listen .play{display:flex;align-items:center;gap:14px}.listen .go{flex:none;display:grid;place-items:center;width:54px;height:54px;border:0;border-radius:50%;background:var(--accent);color:#fff;font-size:20px;cursor:pointer}
+.listen .line{flex:1;min-width:0}.listen input{width:100%;min-height:44px;margin:0;accent-color:var(--link);cursor:pointer}.listen .times{display:flex;justify-content:space-between;font-size:15px;color:var(--muted)}
+.listen .more{display:flex;justify-content:center;gap:10px;margin-top:8px}.listen .more button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:64px;min-height:44px;border:0;background:none;color:var(--link);font:inherit;font-size:16px;font-weight:600;cursor:pointer}
+.ask .listen .chip:not(.on){background:var(--bg)}.listen .chips{justify-content:center;margin-top:8px}.listen p{font-size:16px;line-height:1.4;margin:12px 0 0}
+      `}</style>
     </div>
   );
 }

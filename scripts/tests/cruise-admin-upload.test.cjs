@@ -28,13 +28,13 @@ function renderPhotoSurface(relative,detailValue,stateOverrides){
   if(name==='next/router')return{useRouter:()=>({locale:'en',query:{},isReady:true,back(){},replace(){}})};
   if(name==='@react-navigation/native')return{useNavigation:()=>({goBack(){},navigate(){}})};
   if(name.includes('ThemeContext'))return{useThemeContext:()=>({isDark:false,theme:{}})};
-  if(name.includes('useReleaseCopy'))return{useReleaseCopy:()=>x=>x};
+  if(name.includes('useReleaseCopy'))return{useReleaseCopy:()=>x=>x};if(name.includes('useCatalogCopy'))return{useReviewWord:()=>x=>x,useCatalogCopy:()=>x=>x};if(name.includes('useAppNavigationHistory'))return{canGoBackInApp:()=>false};if(name==='react-i18next')return{useTranslation:()=>({i18n:{language:'en'}})};if(name.endsWith('/words'))return load('components/cruises/words.ts');if(name.endsWith('/StepScreen'))return{...Object.fromEntries(['Chip','Chips','Field','Heading','Hint','Main','Note','Quiet','StepScreen','Title'].map(k=>[k,k])),useStepColors:()=>({})};
   if(name==='react-native-safe-area-context')return{useSafeAreaInsets:()=>({top:0,bottom:0,left:0,right:0})};if(name.endsWith('/lineBrands'))return load('lib/cruises/lineBrands.ts');if(name.endsWith('/lineLogoAssets'))return{CRUISE_LINE_LOGOS:{}};
   if(name.endsWith('/catalog'))return load('lib/cruises/catalog.ts');if(name.endsWith('/directoryState'))return load('lib/cruises/directoryState.ts');if(name.endsWith('/share'))return load('lib/cruises/share.ts');
-  if(name.endsWith('/service'))return{};if(name==='react-icons/io5')return{IoBoatOutline:'IoBoatOutline',IoChevronDown:'IoChevronDown'};if(name==='@expo/vector-icons')return{Ionicons:'Ionicons'};
+  if(name.endsWith('/service'))return{};if(name==='react-icons/io5')return new Proxy({},{get:(_,k)=>k});if(name==='@expo/vector-icons')return{Ionicons:'Ionicons'};
   if(name==='next-i18next/serverSideTranslations')return{serverSideTranslations(){}};
   if(name.includes('StoriesRow'))return{default:'StoriesRow',StoriesRow:'StoriesRow'};
-  if(['next/head','next/link'].includes(name)||/AppLayout|ToolHeader|PlaceShareHead|CruiseReviewPanel|CruisePhotoGallery/.test(name))return{default:name};
+  if(['next/head','next/link'].includes(name)||/AppLayout|ToolHeader|PlaceShareHead|CruiseReviewPanel|CruisePhotoGallery|StepForm|LineLogo/.test(name))return{default:name};
   throw Error('Unhandled component dependency '+name);
  },exp);
  const tree=exp.default({detail:detailValue,reviews:null,universeId:detailValue.ship.universe_id,onBack(){}});

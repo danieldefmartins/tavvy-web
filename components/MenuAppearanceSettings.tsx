@@ -21,15 +21,15 @@ export default function MenuAppearanceSettings({ value, onChange }: { value: Val
     {now.textEnabled && now.entryView === 'list' && <fieldset><legend>{copy('Text menu design')}</legend>
       <div className="appearance-options">{MENU_STYLES.map(option => <label key={option.value} className={`appearance-option ${now.textStyle === option.value ? 'selected' : ''}`}>
         <input type="radio" name="menu-style" value={option.value} checked={now.textStyle === option.value} onChange={() => change({ textStyle: option.value })} />
-        <span className={`appearance-preview ${option.value}`} aria-hidden="true"><b>At our table</b><span>Fresh pasta</span><small>Tomato, basil, parmesan · 24</small></span>
+        <span className={`appearance-preview ${option.value}`} aria-hidden="true"><b>{copy('At our table')}</b><span>{copy('Fresh pasta')}</span><small>{copy('Tomato, basil, parmesan')} · 24</small></span>
         <strong>{copy(option.label)}</strong><span>{copy(option.description)}</span></label>)}</div>
     </fieldset>}
     <style jsx>{`
-      .appearance-settings{margin:16px 0;color:var(--text,#28251f)}fieldset{border:0;padding:0;margin:0 0 24px;min-width:0}legend{font-weight:700;font-size:18px;margin-bottom:8px}
-      p{font-size:14px;line-height:1.5;color:var(--text-secondary,#635d53)}.appearance-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
-      .appearance-option{display:flex;flex-direction:column;gap:6px;padding:14px;border:2px solid var(--border,#ddd);border-radius:14px;font-size:14px;line-height:1.4;cursor:pointer}
-      .appearance-option.selected{border-color:#8a05be}.appearance-option:focus-within{outline:2px solid #8a05be;outline-offset:2px}input{width:20px;height:20px;accent-color:#8a05be}
-      .appearance-preview{display:flex;flex-direction:column;gap:6px;padding:14px;border-radius:8px;background:#fff;color:#28251f;border:1px solid #ded7ca}.appearance-preview.elegant_ivory{background:#f7f3ea;font-family:Georgia,serif}
+      .appearance-settings{margin:16px 0;color:var(--text,#28251f)}fieldset{border:0;padding:0;margin:0 0 24px;min-width:0}legend{font-weight:700;font-size:17px;margin-bottom:8px}
+      p{font-size:15px;line-height:1.5;color:var(--muted,var(--text-secondary,#635d53));margin:0 0 12px}.appearance-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+      .appearance-option{display:flex;flex-direction:column;gap:6px;margin:0;padding:16px;border:2px solid transparent;border-radius:18px;background:var(--panel,#fff);font-size:15px;font-weight:400;line-height:1.4;cursor:pointer}.appearance-option strong{font-size:17px;font-weight:600}
+      .appearance-option.selected{border-color:var(--link,#6c2496)}.appearance-option:focus-within{outline:3px solid var(--link,#6c2496);outline-offset:2px}input{width:22px;height:22px;accent-color:var(--accent,#6c2496)}
+      .appearance-preview{display:flex;flex-direction:column;gap:6px;padding:14px;border-radius:12px;background:#fff;color:#28251f;border:1px solid #ded7ca}.appearance-preview small{font-size:15px}.appearance-preview.elegant_ivory{background:#f7f3ea;font-family:Georgia,serif}
     `}</style>
   </div>;
 }

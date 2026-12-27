@@ -3042,13 +3042,6 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                       )}
                       <div style={styles.testimonialInfo}>
                         <span style={{...styles.testimonialName, ...(isLightFooterBg ? { color: '#333333' } : {})}}>{testimonial.customerName}</span>
-                        <div style={styles.testimonialStars}>
-                          {[1, 2, 3, 4, 5].map((star) => (
-                            <svg key={star} width="14" height="14" viewBox="0 0 24 24" fill={star <= testimonial.rating ? '#FFD700' : (isLightFooterBg ? 'rgba(0,0,0,0.15)' : 'rgba(255,255,255,0.3)')}>
-                              <path d="M20.8 5.6a5.4 5.4 0 0 0-7.7 0L12 6.7l-1.1-1.1a5.4 5.4 0 0 0-7.7 7.700L12 22l8.8-8.700a5.4 5.4 0 0 0 0-7.700z"/>
-                            </svg>
-                          ))}
-                        </div>
                       </div>
                       {testimonial.source && (
                         <div style={{...styles.testimonialSourceBadge, ...(isLightFooterBg ? { background: 'rgba(0,0,0,0.08)' } : {})}}>
@@ -3062,12 +3055,6 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                     )}
                   </div>
                 ))}
-              </div>
-              <div style={{...styles.testimonialsCountBadge, ...(isLightFooterBg ? { background: 'rgba(0,0,0,0.06)', color: '#555555' } : {})}}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-                </svg>
-                <span>{cardData.testimonials.length} reviews</span>
               </div>
             </div>
           )}

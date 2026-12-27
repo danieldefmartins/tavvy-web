@@ -18,5 +18,5 @@ export default function RideReviews({ id, subcategory }: { id: string; subcatego
     return () => { current = false; };
   }, [id, subcategory]);
   const seeAll = () => router.push(`/app/place/${encodeURIComponent(id)}`);
-  return <PlaceReviewGrid mode="answer" summary={summary} onOpen={seeAll} action={<button type="button" onClick={seeAll} style={{ minHeight: 44, border: 0, background: 'transparent', color: 'inherit', font: 'inherit', fontSize: 14, cursor: 'pointer' }}>{copy('See experiences')} →</button>} />;
+  return <PlaceReviewGrid mode="answer" summary={summary} onOpen={seeAll} action={<button type="button" onClick={seeAll} style={{ minHeight: 44, border: 0, background: 'transparent', color: 'inherit', font: 'inherit', fontSize: 15, fontWeight: 600, cursor: 'pointer' }}>{copy('See experiences')}</button>} />;
 }

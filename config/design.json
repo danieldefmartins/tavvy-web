@@ -1,6 +1,6 @@
 {
   "light": {
-    "background": "#FAF8FD",
+    "background": "#F7F7FA",
     "surface": "#FFFFFF",
     "surfaceElevated": "#F1EDF6",
     "text": "#21152E",
@@ -10,7 +10,7 @@
     "link": "#7905A8"
   },
   "dark": {
-    "background": "#120D1C",
+    "background": "#111018",
     "surface": "#21172E",
     "surfaceElevated": "#30223F",
     "text": "#FAF7FF",

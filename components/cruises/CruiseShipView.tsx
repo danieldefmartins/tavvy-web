@@ -1,43 +1,105 @@
-import CruisePhotoGallery from './CruisePhotoGallery';
-import {getCruiseDescription} from '../../lib/cruises/service';
-import React,{useEffect,useMemo,useState} from 'react';
-import PlaceShareHead from '../PlaceShareHead';
-import {cruiseShareMetadata} from '../../lib/cruises/share';
+/** One ship: what it is like, what is on board, its cabins and its facts. Only what we really know is shown. */
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import {IoBoatOutline} from 'react-icons/io5';
-import {useRouter} from 'next/router';
-import {useThemeContext} from '../../contexts/ThemeContext';
+import { useRouter } from 'next/router';
+import { IoBoatOutline, IoChevronForward } from 'react-icons/io5';
 import AppLayout from '../AppLayout';
+import PlaceShareHead from '../PlaceShareHead';
+import StepForm from '../StepForm';
 import StoriesRow from '../StoriesRow';
-import {CRUISE_FACT_DEFINITIONS,CruiseShipDetail,displayCruiseFacts,formatCruiseFact,visibleCruisePhoto,safeCruiseUrl,visibleCruiseVenues,visibleCruisePrograms} from '../../lib/cruises/catalog';
-const TABS=[['overview','Overview'],['onboard','On board'],['cabins','Cabins'],['stories','Photos & stories'],['info','Ship information']] as const;
-/** Ship-level evidence stays on Overview; venue reviews stay with each canonical venue. */
-export default function CruiseShipView({detail,reviews}:{detail:CruiseShipDetail;reviews:React.ReactNode}){
- const router=useRouter(),{isDark}=useThemeContext();const [tab,setTab]=useState('overview'),[query,setQuery]=useState(''),[kind,setKind]=useState('all');
- const [description,setDescription]=useState<{universeId:string;value:string}|null>(null);
- useEffect(()=>{let active=true;setDescription(null);getCruiseDescription(detail.ship.universe_id).then(value=>{if(active)setDescription(value?{universeId:detail.ship.universe_id,value}:null)}).catch(()=>{if(active)setDescription(null)});return()=>{active=false};},[detail.ship.universe_id]);
- const {ship,sources}=detail,venues=useMemo(()=>visibleCruiseVenues(detail),[detail]),facts=displayCruiseFacts(ship,sources);
- // Preserve the ship tab and onboard filters when a guest opens a canonical venue and returns.
- const [restoredShip,setRestoredShip]=useState<string|null>(null);
- useEffect(()=>{try{const saved=JSON.parse(sessionStorage.getItem(`cruise-ship-view:v1:${ship.universe_id}`)||'null');
-  setTab(saved&&TABS.some(([id])=>id===saved.tab)?saved.tab:'overview');
-  setKind(saved&&(saved.kind==='all'||venues.some(v=>v.kind===saved.kind))?saved.kind:'all');
-  setQuery(typeof saved?.query==='string'?saved.query.slice(0,160):'');
- }catch{setTab('overview');setKind('all');setQuery('')}setRestoredShip(ship.universe_id);},[ship.universe_id]);
- useEffect(()=>{if(restoredShip!==ship.universe_id)return;try{sessionStorage.setItem(`cruise-ship-view:v1:${ship.universe_id}`,JSON.stringify({tab,kind,query:query.slice(0,160)}))}catch{}},[restoredShip,ship.universe_id,tab,kind,query]);
- const filtered=venues.filter(v=>(kind==='all'||v.kind===kind)&&v.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
- const image=visibleCruisePhoto(ship);
- const official=safeCruiseUrl(ship.official_url),canonical=`https://tavvy.com/app/cruises/${encodeURIComponent(ship.slug)}`;
- const sourceLinks=(ids:string[])=><span className="sources">{ids.map(id=>{const source=sources.find(s=>s.id===id);return source&&safeCruiseUrl(source.url)?<a key={id} href={source.url} target="_blank" rel="noopener noreferrer">{source.publisher} · checked {source.checked_at}</a>:null})}</span>;
- const onBoard=<><div className="section-heading"><div><h2>On board</h2><p>{venues.length} verified venue listings. This may not be the ship’s complete venue list.</p></div></div><div className="filters"><input aria-label="Find a venue on this ship" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Find dining, shows, shops…"/><select aria-label="Venue category" value={kind} onChange={e=>setKind(e.target.value)}><option value="all">All venues</option>{[...new Set(venues.map(v=>v.kind))].sort().map(k=><option key={k} value={k}>{k.replace(/_/g,' ')}</option>)}</select></div><div className="venue-list">{filtered.map(v=><article key={v.id}><p className="eyebrow">{v.kind.replace(/_/g,' ')}{v.deck_label?` · ${v.deck_label}`:''}</p><h3>{v.place_id?<Link href={`/app/place/${v.place_id}`} locale={router.locale}>{v.name} ↗</Link>:v.name}</h3>{v.description&&<p>{v.description}</p>}{v.included!==null&&<p>{v.included?'Included':'Additional charge'}</p>}{v.availability_note&&<p>{v.availability_note}</p>}{sourceLinks(v.source_ids)}</article>)}</div>{!filtered.length&&<p className="empty">{venues.length?'No matching venues. Try another name or category.':'Verified venue details are being added.'}</p>}</>;
- return <><PlaceShareHead metadata={cruiseShareMetadata(detail)}/><AppLayout><main className={`cruise ${isDark?'dark':''}`}>
- <header><Link href="/app/universes" locale={router.locale}>← Universes</Link><button onClick={async()=>{if(navigator.share)try{await navigator.share({title:ship.name,url:canonical})}catch{}else await navigator.clipboard.writeText(canonical)}}>Share ship</button></header>
- <section className="hero">{image?<img src={image.url} alt={image.alt}/>:<div className="ship-placeholder" aria-label="No ship photo"><IoBoatOutline size={64}/></div>}<div><p className="eyebrow">{ship.operator_name} · {ship.kind}</p><h1>{ship.name}</h1>{description?.universeId===ship.universe_id&&<p>{description.value}</p>}<p className="status">{ship.operating_status==='announced'?'Announced ship · not currently operating':'Operating overnight cruise ship'}</p>{official&&<a className="button" href={official} target="_blank" rel="noopener noreferrer">Official ship website ↗</a>}</div></section>
- <nav aria-label="Ship sections">{TABS.map(([id,label])=><button key={id} aria-current={tab===id?'page':undefined} onClick={()=>setTab(id)}>{label}</button>)}</nav>
- <section className="content">{tab==='overview'&&<><section aria-label="Guest reports">{reviews}</section><div className="quick-facts">{facts.filter(f=>['year_built','guests_double_occupancy','guests_lower_berths','guests_maximum','decks_passenger'].includes(f.key)).slice(0,4).map(f=><div key={f.key}><strong>{formatCruiseFact(f,router.locale)}</strong><span>{CRUISE_FACT_DEFINITIONS[f.key].label}</span></div>)}</div><button className="button" onClick={()=>setTab('onboard')}>Explore places on this ship →</button><p className="note">Ship specifications come from the sources shown in Ship information. Guest reports describe individual sailings.</p></>}
- {tab==='onboard'&&<>{onBoard}{visibleCruisePrograms(detail).length>0&&<><h2>Shows & programs</h2><p>Programs may vary by sailing. Check the official source for current availability.</p><div className="venue-list">{visibleCruisePrograms(detail).map(program=><article key={program.id}><p className="eyebrow">{program.kind} · as of {program.as_of}</p><h3>{program.name}</h3>{program.description&&<p>{program.description}</p>}{program.venue_id&&<p>{venues.find(v=>v.id===program.venue_id)?.name}</p>}{program.availability_note&&<p>{program.availability_note}</p>}{sourceLinks(program.source_ids)}</article>)}</div></>}</>}
- {tab==='cabins'&&<><h2>Cabin categories</h2><p>Compare cabin categories without sharing your cabin number or current location.</p><div className="venue-list">{ship.cabin_categories.map(c=><article key={c.id}><h3>{c.name}</h3>{c.description&&<p>{c.description}</p>}{c.accessible!==null&&<p>{c.accessible?'Accessible option documented':'Not identified as an accessible category'}</p>}{sourceLinks(c.source_ids)}</article>)}</div>{!ship.cabin_categories.length&&<p className="empty">Verified cabin category details are being added.</p>}</>}
- {tab==='stories'&&<><h2>Photos & stories</h2><CruisePhotoGallery key={ship.id} shipId={ship.id} cover={image}/><StoriesRow universeId={ship.universe_id} isDark={isDark}/><p className="note">Stories are associated with places on this ship. Venue offerings and shows may vary by sailing.</p></>}
- {tab==='info'&&<><h2>Ship information</h2><p>Unknown specifications are omitted. Counts use the source’s stated definition.</p><dl>{facts.map(f=><div key={f.key}><dt>{CRUISE_FACT_DEFINITIONS[f.key].label}</dt><dd>{CRUISE_FACT_DEFINITIONS[f.key].type==='url'?<a href={String(f.value)} target="_blank" rel="noopener noreferrer">Open official information ↗</a>:<strong>{formatCruiseFact(f,router.locale)} {CRUISE_FACT_DEFINITIONS[f.key].unit}</strong>}<small>As of {f.as_of}{f.note?` · ${f.note}`:''}</small>{sourceLinks(f.source_ids)}</dd></div>)}</dl>{!facts.length&&<p className="empty">Verified specifications are being added.</p>}<h3>Identity & history</h3>{ship.imo&&<p>IMO: {ship.imo}</p>}{ship.eni&&<p>ENI: {ship.eni}</p>}{ship.name_history.map((h,index)=><p key={index}>{h.name}{h.operator_name?` · ${h.operator_name}`:''}{h.valid_from?` · from ${h.valid_from}`:''}{h.valid_until?` to ${h.valid_until}`:''}{sourceLinks(h.source_ids)}</p>)}<h3>Operating status sources</h3>{sourceLinks(ship.status_source_ids)}<p className="note">Gross tonnage describes enclosed volume, not ship weight. Double-occupancy, lower-berth and maximum guest capacities are different measures.</p></>}
- </section></main></AppLayout><style jsx>{`.cruise{--bg:#fbf9fd;--panel:#fff;--text:#241d30;--muted:#65596f;--line:#ded5e7;--accent:#7e16a7;max-width:1040px;margin:auto;background:var(--bg);color:var(--text);min-height:100vh;padding:16px 20px 100px}.cruise.dark{--bg:#15111c;--panel:#211a2b;--text:#f7f3fa;--muted:#c1b3cd;--line:#4a3b57;--accent:#d9a2f4}header{display:flex;align-items:center;justify-content:space-between;gap:16px}button,.button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:12px;padding:12px 16px;min-height:44px;text-decoration:none;display:inline-block}a{color:var(--accent)}.hero{display:grid;grid-template-columns:minmax(200px,.9fr) 1fr;gap:28px;align-items:center;padding:28px 0}.hero img,.ship-placeholder{width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:22px;background:var(--panel)}.ship-placeholder{display:grid;place-items:center;color:var(--muted);font-size:70px;border:1px solid var(--line)}h1{font-size:clamp(30px,5vw,48px);line-height:1.06;margin:10px 0}h2{font-size:25px}h3{margin:6px 0 12px}.eyebrow{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}p{color:var(--muted);line-height:1.55}.status{margin-bottom:26px}nav{display:flex;gap:8px;overflow:auto;padding:12px 0;border-block:1px solid var(--line);white-space:nowrap}nav button[aria-current=page]{border-color:var(--accent);color:var(--accent);font-weight:700}.content{padding:22px 0}.quick-facts{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:24px 0}.quick-facts div{padding:18px;background:var(--panel);border:1px solid var(--line);border-radius:14px}.quick-facts strong,.quick-facts span{display:block}.quick-facts strong{font-size:26px}.quick-facts span{margin-top:6px;font-size:13px;color:var(--muted)}.filters{display:flex;gap:10px;margin:20px 0}.filters input,.filters select{font:inherit;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0}.filters input{flex:1}.venue-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.venue-list article{padding:20px;border:1px solid var(--line);border-radius:16px;background:var(--panel)}.sources{display:flex;flex-direction:column;gap:6px;font-size:12px;line-height:1.5}.sources a{overflow-wrap:anywhere}.note,small{color:var(--muted);font-size:13px;line-height:1.6}.empty{padding:24px 0}.gallery-photo{max-width:100%;border-radius:16px}dl>div{display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:18px 0;border-bottom:1px solid var(--line)}dd{margin:0}dd small{display:block;margin:8px 0}:focus-visible{outline:3px solid var(--accent);outline-offset:3px}@media(max-width:600px){.cruise{padding-inline:16px}.hero{grid-template-columns:1fr;gap:18px}.hero img,.ship-placeholder{aspect-ratio:16/9}.quick-facts{grid-template-columns:1fr 1fr}.venue-list{grid-template-columns:1fr}.filters{flex-wrap:wrap}.filters input{flex-basis:100%}dl>div{grid-template-columns:1fr;gap:8px}}`}</style></>;
+import ToolHeader from '../ToolHeader';
+import { useThemeContext } from '../../contexts/ThemeContext';
+import { canGoBackInApp } from '../../hooks/useAppNavigationHistory';
+import { useReviewWord } from '../../hooks/useCatalogCopy';
+import { useReleaseCopy } from '../../hooks/useReleaseCopy';
+import { CRUISE_FACT_DEFINITIONS, CruiseFact, CruiseShipDetail, displayCruiseFacts, formatCruiseFact, safeCruiseUrl, visibleCruisePhoto, visibleCruisePrograms, visibleCruiseVenues } from '../../lib/cruises/catalog';
+import { cruiseLineBrand } from '../../lib/cruises/lineBrands';
+import { getCruiseDescription } from '../../lib/cruises/service';
+import { cruiseShareMetadata } from '../../lib/cruises/share';
+import CruisePhotoGallery from './CruisePhotoGallery';
+import { cruiseDay, MAIN_FACTS, metersAndFeet, PROGRAM_KIND, SHIP_FACTS, SHIP_KIND, SHIP_STATUS, shortUrl, sourcesOf, VENUE_KIND } from './words';
+
+const TABS = [['overview', 'Overview'], ['onboard', 'On board'], ['cabins', 'Cabins'], ['info', 'Ship facts']] as const;
+/** Ship-level reviews stay on Overview; reviews of a restaurant or shop stay with that place. */
+export default function CruiseShipView({ detail, reviews }: { detail: CruiseShipDetail; reviews: React.ReactNode }) {
+  const router = useRouter(), locale = router.locale, { isDark } = useThemeContext(), copy = useReleaseCopy(), named = useReviewWord();
+  const [tab, setTab] = useState('overview'), [query, setQuery] = useState(''), [kind, setKind] = useState('all'), [shared, setShared] = useState(''), [logoFailed, setLogoFailed] = useState(false);
+  const [description, setDescription] = useState<{ universeId: string; value: string } | null>(null);
+  useEffect(() => { let active = true; setDescription(null); getCruiseDescription(detail.ship.universe_id).then(value => { if (active) setDescription(value ? { universeId: detail.ship.universe_id, value } : null); }).catch(() => { if (active) setDescription(null); }); return () => { active = false; }; }, [detail.ship.universe_id]);
+  const { ship, sources } = detail, venues = useMemo(() => visibleCruiseVenues(detail), [detail]), programs = visibleCruisePrograms(detail), facts = displayCruiseFacts(ship, sources), cabins = ship.cabin_categories;
+  const kinds = [...new Set(venues.map(venue => venue.kind))];
+  const tabs = TABS.filter(([id]) => id === 'onboard' ? venues.length || programs.length : id === 'cabins' ? cabins.length : true);
+  // Keep the open tab and the search when someone opens a place on the ship and comes back.
+  const [restoredShip, setRestoredShip] = useState<string | null>(null);
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(`cruise-ship-view:v1:${ship.universe_id}`) || 'null');
+      setTab(saved && tabs.some(([id]) => id === saved.tab) ? saved.tab : 'overview');
+      setKind(saved && venues.some(venue => venue.kind === saved.kind) ? saved.kind : 'all');
+      setQuery(typeof saved?.query === 'string' ? saved.query.slice(0, 160) : '');
+    } catch { setTab('overview'); setKind('all'); setQuery(''); }
+    setShared(''); setLogoFailed(false); setRestoredShip(ship.universe_id);
+  }, [ship.universe_id]);
+  useEffect(() => { if (restoredShip !== ship.universe_id) return; try { sessionStorage.setItem(`cruise-ship-view:v1:${ship.universe_id}`, JSON.stringify({ tab, kind, query: query.slice(0, 160) })); } catch {} }, [restoredShip, ship.universe_id, tab, kind, query]);
+  const share = async () => {
+    const url = `https://tavvy.com/app/cruises/${encodeURIComponent(ship.slug)}`; setShared('');
+    try { if (navigator.share) await navigator.share({ title: ship.name, url }); else { await navigator.clipboard.writeText(url); setShared('Link copied'); } } catch (error) { if ((error as Error).name !== 'AbortError') setShared('The link could not be shared. Please try again.'); }
+  };
+  const found = venues.filter(venue => (kind === 'all' || venue.kind === kind) && venue.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  const image = visibleCruisePhoto(ship), brand = logoFailed ? undefined : cruiseLineBrand(ship.operator_id), official = safeCruiseUrl(ship.official_url);
+  const value = (fact: CruiseFact) => {
+    if (CRUISE_FACT_DEFINITIONS[fact.key].type === 'url') return <a href={safeCruiseUrl(fact.value) || undefined} target="_blank" rel="noopener noreferrer">{copy('Open the official page')}</a>;
+    const shown = formatCruiseFact(fact, locale);
+    if (fact.key !== 'length_m') return shown;
+    const size = metersAndFeet(fact, shown, locale); return copy('{{meters}} meters ({{feet}} feet)').replace('{{meters}}', size.meters).replace('{{feet}}', size.feet);
+  };
+  const factList = (rows: CruiseFact[]) => rows.map(fact => <div key={fact.key}><dt>{copy(SHIP_FACTS[fact.key])}</dt><dd>{value(fact)}</dd></div>);
+  /** Where the information on this tab comes from. */
+  const credits = (items: { source_ids: string[]; availability_note?: string | null }[]) => { const notes = [...new Set(items.map(item => item.availability_note).filter(Boolean))]; const used = sourcesOf(items, sources).filter(source => safeCruiseUrl(source.url)); return !!used.length && <details><summary>{copy('Where this comes from')}</summary><ul className="credits">{used.map(source => <li key={source.id}><a href={source.url} target="_blank" rel="noopener noreferrer">{source.publisher}</a><small>{shortUrl(source.url)}</small><small>{copy('Checked {{date}}').replace('{{date}}', () => cruiseDay(source.checked_at, locale))}</small></li>)}{notes.map(note => <li key={note}><small>{note}</small></li>)}</ul></details>; };
+  const main = facts.filter(fact => MAIN_FACTS.includes(fact.key)).slice(0, 4), noted = facts.filter(fact => fact.note);
+  return <><PlaceShareHead metadata={cruiseShareMetadata(detail)} /><AppLayout>
+    <ToolHeader title="Cruises" onBack={() => { if (canGoBackInApp()) router.back(); else void router.push('/app/cruises', undefined, { locale }); }} />
+    <div className="ship-page"><StepForm step={0} of={0} onBack={() => {}} onClose={() => {}}><section>
+      <div className={image ? 'halves' : 'plain'}>
+        {image ? <img className="cover" src={image.url} alt={image.alt} /> : <span className="logo" style={brand ? { background: brand.background } : undefined}>{brand ? <img src={`/images/cruise-lines/${brand.file}`} alt="" onError={() => setLogoFailed(true)} /> : <IoBoatOutline size={40} aria-hidden="true" />}</span>}
+        <div><p className="kicker">{ship.operator_name} · {copy(SHIP_KIND[ship.kind])}</p><h1>{ship.name}</h1>
+          {ship.operating_status === 'announced' && <p className="note">{copy('This ship is not sailing yet.')}</p>}
+          {description?.universeId === ship.universe_id && <p className="about">{description.value}</p>}
+          <div className="do">{official && <a className="chip" href={official} target="_blank" rel="noopener noreferrer">{copy('Official ship website ↗')}</a>}<button type="button" className="chip" onClick={() => void share()}>{copy('Share')}</button></div>
+          {shared && <p className="hint" role="status">{copy(shared)}</p>}</div>
+      </div>
+      <nav className="chips" aria-label={copy('Ship information')}>{tabs.map(([id, label]) => <button type="button" key={id} className={`chip ${tab === id ? 'on' : ''}`} aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}>{copy(label)}</button>)}</nav>
+      {tab === 'overview' && <><div className="sides"><div>{reviews}</div>{main.length > 0 && <div><h2>{copy('Good to know')}</h2><dl>{factList(main)}</dl></div>}</div>
+        <CruisePhotoGallery key={ship.id} shipId={ship.id} cover={image} /><div className="stories"><StoriesRow universeId={ship.universe_id} isDark={isDark} /></div></>}
+      {tab === 'onboard' && <>
+        {venues.length > 0 && <><h2>{copy('Places on this ship')}</h2><p className="hint">{copy('These are the places we have checked. The ship may have more.')}</p>
+          {venues.length > 8 && <label className="search"><input type="search" aria-label={copy('Find a place on this ship')} placeholder={copy('Find a place on this ship')} value={query} onChange={event => setQuery(event.target.value)} /></label>}
+          {kinds.length > 1 && <div className="chips">{['all', ...kinds].map(id => <button type="button" key={id} className={`chip ${kind === id ? 'on' : ''}`} aria-pressed={kind === id} onClick={() => setKind(id)}>{id === 'all' ? copy('All') : named(VENUE_KIND[id as keyof typeof VENUE_KIND])}</button>)}</div>}
+          <div className="cards">{found.map(venue => { const inside = <><span><b>{venue.name}</b><small>{[named(VENUE_KIND[venue.kind]), venue.deck_label, venue.included === null ? '' : copy(venue.included ? 'Included' : 'Additional charge')].filter(Boolean).join(' · ')}</small>{venue.description && <p>{venue.description}</p>}</span>{venue.place_id && <IoChevronForward size={20} aria-hidden="true" />}</>; return venue.place_id ? <Link key={venue.id} href={`/app/place/${venue.place_id}`} locale={locale}>{inside}</Link> : <article key={venue.id}>{inside}</article>; })}</div>
+          {!found.length && <><p className="note">{copy('Nothing matches that. Try another word.')}</p><button type="button" className="text" onClick={() => { setQuery(''); setKind('all'); }}>{copy('Show all')}</button></>}</>}
+        {programs.length > 0 && <><h2>{copy('Shows and activities')}</h2><p className="hint">{copy('Shows can change from trip to trip. Check with the cruise line before you go.')}</p>
+          <div className="cards">{programs.map(program => <article key={program.id}><b>{program.name}</b><small>{[copy(PROGRAM_KIND[program.kind] || 'Activity'), venues.find(venue => venue.id === program.venue_id)?.name].filter(Boolean).join(' · ')}</small>{program.description && <p>{program.description}</p>}<small>{copy('Checked {{date}}').replace('{{date}}', () => cruiseDay(program.as_of, locale))}</small></article>)}</div></>}
+        {credits([...venues, ...programs])}</>}
+      {tab === 'cabins' && <><h2>{copy('Kinds of cabins')}</h2><div className="cards">{cabins.map(cabin => <article key={cabin.id}><b>{cabin.name}</b>{cabin.description && <p>{cabin.description}</p>}{cabin.accessible !== null && <small>{copy(cabin.accessible ? 'Has a wheelchair accessible choice' : 'Not listed as wheelchair accessible')}</small>}</article>)}</div>{credits(cabins)}</>}
+      {tab === 'info' && <><h2>{copy('Ship facts')}</h2><dl className="wide">
+        {['operating', 'announced'].includes(ship.operating_status) && <div><dt>{copy('Is it sailing?')}</dt><dd>{copy(SHIP_STATUS[ship.operating_status as keyof typeof SHIP_STATUS])}</dd></div>}
+        {factList(facts)}
+        {ship.imo && <div><dt>{copy('Ship number (IMO)')}</dt><dd>{ship.imo}</dd></div>}{ship.eni && <div><dt>{copy('Ship number (ENI)')}</dt><dd>{ship.eni}</dd></div>}</dl>
+        {ship.name_history.length > 0 && <><h2>{copy('Names it had before')}</h2><dl>{ship.name_history.map((old, index) => <div key={index}><dt>{[old.valid_from, old.valid_until].filter(Boolean).join(' – ')}</dt><dd>{[old.name, old.operator_name].filter(Boolean).join(' · ')}</dd></div>)}</dl></>}
+        {noted.length > 0 && <details><summary>{copy('About these numbers')}</summary><ul className="credits">{noted.map(fact => <li key={fact.key}><span>{copy(SHIP_FACTS[fact.key])}</span><small>{fact.note}</small><small>{copy('Checked {{date}}').replace('{{date}}', () => cruiseDay(fact.as_of, locale))}</small></li>)}</ul></details>}
+        {credits([...facts, ...ship.name_history, { source_ids: ship.status_source_ids }])}</>}
+    </section></StepForm></div></AppLayout>
+    <style jsx global>{`
+.ship-page .ask section{max-width:1080px}.ship-page .note,.ship-page .main,.ship-page .search,.ship-page .hint{max-width:600px;box-sizing:border-box}
+.ship-page .cover{display:block;height:240px;margin:0}.ship-page .halves{display:grid;gap:18px}.ship-page .logo{display:grid;place-items:center;width:104px;height:88px;margin-bottom:16px;border-radius:20px;background:var(--panel);color:var(--link)}.ship-page .logo img{width:100%;height:100%;box-sizing:border-box;padding:14px;object-fit:contain}
+.ship-page h1{margin-bottom:14px}.ship-page h2{font-size:20px;margin-top:28px}.ship-page h2+.hint{margin:-4px 0 14px}.ship-page h1+.note{margin:0 0 14px}.ship-page .about{white-space:pre-line;margin-bottom:16px;max-width:680px}.ship-page .do{display:flex;flex-wrap:wrap;gap:9px}
+.ship-page nav.chips{flex-wrap:nowrap;overflow-x:auto;margin:26px -20px 0;padding:3px 20px;scrollbar-width:none}.ship-page nav.chips::-webkit-scrollbar{display:none}.ship-page nav .chip{flex:none}
+.ship-page dl{display:grid;gap:14px;margin:0;padding:18px;border-radius:20px;background:var(--panel)}.ship-page dt{font-size:15px;color:var(--muted)}.ship-page dd{margin:2px 0 0;font-size:17px;line-height:1.4}.ship-page dd a,.ship-page .credits a{color:var(--link);font-weight:600}
+.ship-page .cards{display:grid;gap:10px;margin-top:14px}.ship-page .cards>*{display:block;padding:16px 18px;border-radius:20px;background:var(--panel);color:var(--text);text-decoration:none}.ship-page .cards b{display:block;font-size:17px;line-height:1.3}.ship-page .cards small,.ship-page .credits small{display:block;margin-top:3px;font-size:15px;line-height:1.4;color:var(--muted);overflow-wrap:anywhere}.ship-page .cards p{margin:8px 0 0;font-size:16px;line-height:1.45}.ship-page .cards a{display:flex;align-items:center;justify-content:space-between;gap:12px}.ship-page .cards svg{flex:none;color:var(--muted)}
+.ship-page .credits{list-style:none;display:grid;gap:14px;margin:0;padding:18px;border-radius:20px;background:var(--panel);font-size:16px}
+.ship-page .stories:not(:has(img)){display:none}.ship-page .stories{margin-top:28px}
+.ship-page a:focus-visible,.ship-page summary:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+@media(min-width:760px){.ship-page .cards{grid-template-columns:repeat(auto-fill,minmax(310px,1fr))}.ship-page dl.wide{grid-template-columns:1fr 1fr;gap:18px 36px}.ship-page nav.chips{margin-inline:0;padding-inline:0}}
+@media(min-width:1000px){.ship-page .halves{grid-template-columns:1fr 1fr;gap:36px;align-items:center}.ship-page .cover{height:360px;max-height:none}.ship-page .sides{display:grid;grid-template-columns:1.4fr 1fr;gap:36px;align-items:start}}
+    `}</style></>;
 }

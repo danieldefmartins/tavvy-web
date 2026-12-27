@@ -74,6 +74,7 @@ const nextConfig = withPWA({
       { source: '/app/account/payments', destination: '/app/settings', permanent: false },
       { source: '/app/settings/:old(notifications|map-layer|distance-unit)', destination: '/app/settings', permanent: false },
       { source: '/app/personal-signal-preferences', destination: '/app/settings', permanent: false },
+      { source: '/app/explore', destination: '/app/universes', permanent: false },
       { source: '/app/quick-finds', destination: '/app', permanent: false },
       // Collections live inside Saved; the old address only showed made-up lists.
       { source: '/app/collections', destination: '/app/saved', permanent: false },

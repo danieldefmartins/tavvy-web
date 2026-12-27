@@ -42,7 +42,7 @@ export default function PlaceReviewGrid({ summary, mode = 'compact', selectedTop
   const sections = cardReviewRows(summary).filter(section => !!summary.recentReviewers || section.topics.length > 0);
   const count = summary.recentReviewers || 0;
   const label = summary.status === 'loading' ? 'Loading recent reviews…' : summary.status === 'empty' ? 'Be the first to share your experience' : 'Recent reviews unavailable';
-  if (summary.status !== 'ready') return <div className="review-empty" role="status" style={{ color: theme.textSecondary, fontSize: 12, lineHeight: '18px', paddingBlock: mode === 'compact' ? 2 : 14 }}>{copy(label)}</div>;
+  if (summary.status !== 'ready') return <div className="review-empty" role="status" style={{ color: theme.textSecondary, fontSize: 15, lineHeight: '21px', paddingBlock: mode === 'compact' ? 2 : 14 }}>{copy(label)}</div>;
   if (mode !== 'full') return summary.answer
     ? <PlaceAnswerView answer={summary.answer} variant={mode === 'answer' ? 'full' : 'card'} onOpen={onOpen} action={action} />
     : <div className="review-empty" style={{ display: 'flex', justifyContent: 'space-between', gap: 12, color: theme.textSecondary, fontSize: 14, lineHeight: '20px' }}><span>{copy('No reviews in the last 6 months')}</span>{action}</div>;

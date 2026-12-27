@@ -10,7 +10,7 @@ import { useThemeContext } from '../../contexts/ThemeContext';
 import { useReleaseCopy } from '../../hooks/useReleaseCopy';
 import { useRVCatalog } from '../../hooks/useRVCatalog';
 import { RV_CATEGORIES, RVCategory, RVPlace, isRVCategory, rvPlaceCategory, rvPlacePhoto, rvPlacePoint } from '../../lib/rvCategories';
-const PlacesMap = dynamic(() => import('../../components/RVMap'), { ssr: false, loading: () => <p>Loading map…</p> });
+const PlacesMap = dynamic(() => import('../../components/RVMap'), { ssr: false, loading: () => <p></p> });
 
 const Icon = {
   search: <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>,
@@ -24,7 +24,7 @@ const Icon = {
 };
 
 export default function RVCampingScreen() {
-  const router = useRouter(), { theme } = useThemeContext(), copy = useReleaseCopy();
+  const router = useRouter(), { theme, isDark } = useThemeContext(), accent = isDark ? '#8E44AD' : '#6B2596', copy = useReleaseCopy();
   const [query, setQuery] = useState(''), [category, setCategory] = useState<RVCategory>('all');
   const [view, setView] = useState<'list' | 'map'>('list'), [layer, setLayer] = useState('standard'), [filtersOpen, setFiltersOpen] = useState(false);
   const [location, setLocation] = useState<[number, number] | null>(null), [locating, setLocating] = useState(false), [locationNote, setLocationNote] = useState('');
@@ -48,11 +48,11 @@ export default function RVCampingScreen() {
   const openPlace = (place: RVPlace) => { void router.push(`/app/place/${encodeURIComponent(place.id)}`, undefined, { locale: router.locale }); };
   const mappable = catalog.places.filter(place => rvPlacePoint(place)).length;
   const searchInput = <input className="rv-input" type="search" maxLength={120} aria-label={copy('Search places or cities')} placeholder={copy('Search places or cities')} value={query} onChange={e=>change(e.target.value,category)} style={view==='map'?{flex:1,minWidth:0,border:0,background:'transparent',boxShadow:'none',minHeight:42,padding:'8px 6px',color:theme.text,font:'inherit',fontSize:16,outline:'none'}:undefined} />;
-  const categoryChips = RV_CATEGORIES.map(item=><button className="rv-chip" key={item.id} aria-pressed={category===item.id} onClick={()=>change(query,item.id)}><span aria-hidden>{item.icon}</span> {copy(item.label)}</button>);
+  const categoryChips = RV_CATEGORIES.map(item=><button className="rv-chip" key={item.id} aria-pressed={category===item.id} onClick={()=>change(query,item.id)}>{copy(item.label)}</button>);
   const loadMore = catalog.hasMore&&<button className="rv-chip more" disabled={catalog.loadingMore} onClick={catalog.loadMore}>{copy(catalog.loadingMore?'Loading places…':'Load more places')}</button>;
   return <AppLayout><Head><title>RV &amp; Camping | Tavvy</title><meta name="description" content="Explore existing RV parks, campgrounds, national parks and outdoor places on Tavvy." /></Head>
     <main className={`rv-screen${view==='map'?' is-map':''}`} style={{background:theme.background,color:theme.text}}>
-      <ToolHeader title="RV & Camping" subtitle="Find your perfect campsite.">{view==='list'&&searchInput}</ToolHeader>
+      <ToolHeader title="RV & Camping">{view==='list'&&searchInput}</ToolHeader>
       {view==='map'?<section className="map-screen" aria-busy={catalog.loading} aria-label={copy('Places map')}>
         {/* Floating search + filter button; the category chips open from the filter icon so the map keeps the space. */}
         <div className="map-top">
@@ -75,26 +75,24 @@ export default function RVCampingScreen() {
           </div>
         </div>
       </section>:<>
-      <nav className="filters" aria-label={copy('Place category')}>{categoryChips}</nav>
+      <nav className="filters" aria-label={copy('Place category')}><button className="rv-chip" onClick={()=>change(query,category,'map')}>{Icon.standard}{copy('Map')}</button>{categoryChips}</nav>
       <section className="results" aria-busy={catalog.loading}>
-        <div className="results-heading"><h2>{copy(query.trim() ? 'Search results' : RV_CATEGORIES.find(c=>c.id===category&&c.id!=='all')?.label || 'Places to explore')}</h2>
-          <div className="view-switch" role="group" aria-label={copy('Results view')}><button aria-pressed={view==='list'} onClick={()=>change(query,category,'list')}>{copy('List')}</button><button aria-pressed={false} onClick={()=>change(query,category,'map')}>{copy('Map')}</button></div></div>
-        <p className="scope">{copy('Browse all locations. Search a place or city to narrow the list.')}</p>
+        <h1>{copy(query.trim() ? 'Search results' : RV_CATEGORIES.find(c=>c.id===category&&c.id!=='all')?.label || 'Where to park and camp')}</h1>
         {catalog.error&&<div role="alert"><p>{copy(catalog.error)}</p><button onClick={catalog.places.length ? catalog.loadMore : catalog.reload}>{copy('Try again')}</button></div>}
         {catalog.loading?<p role="status">{copy('Loading places…')}</p>:<>
           {!catalog.error&&!catalog.places.length&&<div className="empty"><h3>{copy('No places found')}</h3><p>{copy('Try another place, city or category.')}</p></div>}
-          {catalog.places.map(place=><PlaceCard key={place.id} showReviewSummary place={{id:place.id,name:place.name,reviewSummary:catalog.reviewSummaries[place.id],evidenceStatus:catalog.reviewSummaries[place.id]?.status||'loading',tavvy_category:place.tavvy_category||undefined,subcategory:place.tavvy_subcategory||undefined,city:place.city||undefined,state_region:place.region||undefined,category:rvPlaceCategory(place),photo_url:rvPlacePhoto(place)||undefined}} />)}
+          <div className="grid">{catalog.places.map(place=><PlaceCard key={place.id} showReviewSummary place={{id:place.id,name:place.name,reviewSummary:catalog.reviewSummaries[place.id],evidenceStatus:catalog.reviewSummaries[place.id]?.status||'loading',tavvy_category:place.tavvy_category||undefined,subcategory:place.tavvy_subcategory||undefined,city:place.city||undefined,state_region:place.region||undefined,category:rvPlaceCategory(place),photo_url:rvPlacePhoto(place)||undefined}} />)}</div>
           {loadMore}
         </>}
       </section></>}
     </main>
     <style jsx>{`
-      .results-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.view-switch{display:flex;gap:6px}.view-switch button{min-height:40px;padding:8px 14px;border-radius:12px}
+      
       .map-screen{position:relative;height:calc(100vh - 118px);min-height:420px;overflow:hidden}.is-map{padding-bottom:0}.map-frame.full{position:absolute;inset:0;height:100%;border:0;border-radius:0;background:${theme.surface}}.map-frame :global(.leaflet-container){height:100%;width:100%}.map-status{margin:0;padding:30px;text-align:center}
       .map-top{position:absolute;top:10px;left:12px;right:12px;z-index:1000;display:grid;gap:8px}.map-search-row{display:flex;align-items:center;gap:8px}.map-search{flex:1;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 6px 0 14px;border:1px solid ${theme.border};border-radius:22px;background:${theme.surface};color:${theme.textSecondary};box-shadow:0 2px 6px rgba(0,0,0,.18)}.map-search :global(.rv-input){border:0;background:transparent;box-shadow:none;min-height:42px;padding:8px 6px}.map-search :global(.rv-input):focus-visible{outline:none}.map-filters{display:flex;gap:8px;padding:8px;margin-right:48px;overflow:auto;scrollbar-width:thin;border:1px solid ${theme.border};border-radius:16px;background:${theme.surface};box-shadow:0 2px 6px rgba(0,0,0,.18)}.map-alert{margin:0;padding:10px 12px;border:1px solid ${theme.border};border-radius:12px;background:${theme.surface};display:flex;gap:10px;align-items:center;flex-wrap:wrap}.map-alert p{margin:0}
-      .map-controls{position:absolute;right:12px;z-index:1000;display:flex;flex-direction:column;gap:8px;transition:top .15s}.icon-btn{width:40px;height:40px;min-height:40px;padding:0;border-radius:20px;display:grid;place-items:center;background:#fff;color:#17013A;border:1px solid rgba(23,1,58,.15);box-shadow:0 2px 6px rgba(0,0,0,.18)}.icon-btn.on{background:${theme.primary};color:#fff;border-color:${theme.primary}}
-      .map-bottom{position:absolute;left:12px;right:12px;bottom:14px;z-index:1000;display:grid;gap:8px;justify-items:center}.map-bottom-row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}.pill{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:10px 16px;border-radius:22px;background:#fff;color:#17013A;font-weight:700;border:1px solid rgba(23,1,58,.15);box-shadow:0 2px 6px rgba(0,0,0,.18)}.map-note{margin:0;padding:6px 12px;border-radius:12px;background:${theme.surface};color:${theme.textSecondary};font-size:13px;box-shadow:0 2px 6px rgba(0,0,0,.18)}
-      .rv-screen{min-height:100vh;padding-bottom:100px}:global(.rv-input){box-sizing:border-box;width:100%;min-width:0;min-height:48px;padding:12px 14px;border:1px solid ${theme.border};border-radius:14px;background:${theme.surface};color:${theme.text};font:inherit;font-size:16px}.filters{display:flex;gap:8px;padding:16px;overflow:auto;scrollbar-width:thin}button,:global(.rv-chip){min-height:44px;padding:10px 15px;border:1px solid ${theme.border};border-radius:22px;background:${theme.surface};color:${theme.text};font:inherit;cursor:pointer;flex-shrink:0}button[aria-pressed=true],:global(.rv-chip[aria-pressed=true]){background:${theme.primary};color:white;border-color:${theme.primary}}.results{max-width:850px;margin:auto;padding:0 16px}h2{font-size:20px;margin:12px 0 8px}.scope,.empty p{font-size:14px;line-height:1.5;color:${theme.textSecondary}}.scope{margin-bottom:20px}.empty{padding:30px 0}.results :global(.more){display:block;margin:20px auto}button:disabled,:global(.rv-chip:disabled){opacity:.6;cursor:default}:focus-visible{outline:3px solid ${theme.primary};outline-offset:3px}[role=alert]{margin:16px 0;padding:14px;border:1px solid ${theme.border};border-radius:12px}
+      .map-controls{position:absolute;right:12px;z-index:1000;display:flex;flex-direction:column;gap:8px;transition:top .15s}.icon-btn{width:46px;height:46px;min-height:46px;padding:0;border-radius:23px;display:grid;place-items:center;background:${theme.surface};color:${theme.text};border:0;box-shadow:0 2px 6px rgba(0,0,0,.18)}.icon-btn.on{background:${accent};color:#fff;border-color:${accent}}
+      .map-bottom{position:absolute;left:12px;right:12px;bottom:14px;z-index:1000;display:grid;gap:8px;justify-items:center}.map-bottom-row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}.pill{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:10px 16px;border-radius:22px;background:${theme.surface};color:${theme.text};font-weight:600;border:0;box-shadow:0 2px 6px rgba(0,0,0,.18)}.map-note{margin:0;padding:6px 12px;border-radius:12px;background:${theme.surface};color:${theme.textSecondary};font-size:15px;box-shadow:0 2px 6px rgba(0,0,0,.18)}
+      .rv-screen{min-height:100vh;padding-bottom:100px}:global(.rv-input){box-sizing:border-box;width:100%;min-width:0;min-height:48px;padding:12px 14px;border:0;border-radius:18px;background:${theme.surface};color:${theme.text};font:inherit;font-size:17px}.filters{display:flex;gap:9px;padding:14px 20px 6px;max-width:1080px;margin:auto;overflow:auto;scrollbar-width:none}button,:global(.rv-chip){display:inline-flex;align-items:center;gap:8px;min-height:46px;padding:10px 17px;border:0;border-radius:23px;font-size:16px;background:${theme.surface};color:${theme.text};font:inherit;cursor:pointer;flex-shrink:0}button[aria-pressed=true],:global(.rv-chip[aria-pressed=true]){background:${accent};color:white;border-color:${accent}}.results{max-width:1080px;margin:auto;padding:0 20px}h1{font-size:30px;line-height:1.15;letter-spacing:-.8px;margin:14px 0 18px}.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}.scope,.empty p{font-size:14px;line-height:1.5;color:${theme.textSecondary}}.scope{margin-bottom:20px}.empty{padding:30px 0}.results :global(.more){display:block;margin:20px auto}button:disabled,:global(.rv-chip:disabled){opacity:.6;cursor:default}:focus-visible{outline:3px solid ${accent};outline-offset:3px}[role=alert]{margin:16px 0;padding:14px;border:1px solid ${theme.border};border-radius:12px}
     `}</style>
   </AppLayout>;
 }

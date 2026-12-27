@@ -1,24 +1,18 @@
-import { useReleaseCopy } from '../../hooks/useReleaseCopy';
-/**
- * Search Screen
- * Search for places with filters
- */
-
+/** Search results. Works without your location: it just looks everywhere and offers "Near me". */
 import React, { useState, useEffect, useRef } from 'react';
 import Head from 'next/head';
-import { useRouter } from 'next/router';
 import Link from 'next/link';
-import { useThemeContext } from '../../contexts/ThemeContext';
-import AppLayout from '../../components/AppLayout';
-import { spacing, borderRadius } from '../../constants/Colors';
-import PlaceCard from '../../components/PlaceCard';
-import { FiSearch, FiX, FiFilter, FiMapPin } from 'react-icons/fi';
-import { isDiningSearch } from '../../lib/searchIntent';
-import { DINING_NEEDS } from '../../lib/discoveryEvidence';
-import { DEMO_RESTAURANT_HREF, matchesDemoRestaurantQuery, shouldOfferDemoRestaurant } from '../../lib/demoPlace';
-import { parseSearchQuery } from '../../lib/smartQueryParser';
-import { useTranslation } from 'next-i18next';
+import { useRouter } from 'next/router';
 import { serverSideTranslations } from 'next-i18next/serverSideTranslations';
+import { FiMapPin, FiNavigation, FiSearch, FiX } from 'react-icons/fi';
+import AppLayout from '../../components/AppLayout';
+import PlaceCard from '../../components/PlaceCard';
+import StepForm from '../../components/StepForm';
+import { useReleaseCopy } from '../../hooks/useReleaseCopy';
+import { DEMO_RESTAURANT_HREF, matchesDemoRestaurantQuery, shouldOfferDemoRestaurant } from '../../lib/demoPlace';
+import { DINING_NEEDS } from '../../lib/discoveryEvidence';
+import { isDiningSearch } from '../../lib/searchIntent';
+import { parseSearchQuery } from '../../lib/smartQueryParser';
 
 interface Place {
   id: string;
@@ -35,18 +29,13 @@ interface Place {
   isDemo?: boolean;
 }
 
-const POPULAR_SEARCHES = [
-  'Restaurants', 'Coffee', 'Bars', 'Pizza', 'Sushi', 
-  'Mexican', 'Italian', 'Brunch', 'Breakfast', 'Lunch'
-];
+const IDEAS = ['Restaurants', 'Cafes', 'Bars', 'Pizza', 'Sushi', 'Breakfast', 'Hotels', 'Shopping'];
 
 export default function SearchScreen() {
   const copy = useReleaseCopy();
   const router = useRouter();
   const { locale } = router;
-  const { t } = useTranslation('common');
   const { q, category } = router.query;
-  const { theme } = useThemeContext();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [locationInput, setLocationInput] = useState('');
@@ -87,35 +76,21 @@ export default function SearchScreen() {
       const value = router.query[key]; if (typeof value === 'string') params.set(apiKey, value);
     }
     const parsed = parseSearchQuery(query);
-    if (!parsed.city && !where && !params.has('userLat') && (!params.has('location') || params.get('location') === 'current')) {
-      if (!navigator.geolocation) {
-        setLocationLabel('Current location needed');
-        setSearchError('Use your location or enter a city to search nearby.');
-        setResults([]); setDining(isDiningSearch(query)); setLoading(false); return;
-      }
-      try {
-        const position = await new Promise<GeolocationPosition>((resolve, reject) =>
-          navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 10000 }));
-        if (requestId !== requestIdRef.current) return;
-        params.set('location', 'current');
-        params.set('userLat', String(position.coords.latitude));
-        params.set('userLng', String(position.coords.longitude));
-      } catch {
-        if (requestId !== requestIdRef.current) return;
-        setLocationLabel('Current location needed');
-        setSearchError('Use your location or enter a city to search nearby.');
-        setResults([]); setDining(isDiningSearch(query)); setLoading(false); return;
-      }
-    }
-    if (parseSearchQuery(query).useCurrentLocation && !params.has('userLat')) {
-      setLocationLabel('Current location needed');
-      setSearchError('Use your location or enter a city to search nearby.'); setResults([]); setDining(isDiningSearch(query)); setLoading(false); return;
+    const wantsHere = parsed.useCurrentLocation || params.get('location') === 'current';
+    if (!parsed.city && !where && !params.has('userLat') && (wantsHere || !params.has('location'))) {
+      // Use the location only when the person asked for it, or already said yes before.
+      const allowed = wantsHere || await navigator.permissions?.query({ name: 'geolocation' }).then(answer => answer.state === 'granted').catch(() => false);
+      const spot = allowed && navigator.geolocation ? await new Promise<GeolocationPosition | null>(resolve => navigator.geolocation.getCurrentPosition(resolve, () => resolve(null), { timeout: 10000 })) : null;
+      if (requestId !== requestIdRef.current) return;
+      if (spot) { params.set('location', 'current'); params.set('userLat', String(spot.coords.latitude)); params.set('userLng', String(spot.coords.longitude)); }
+      else if (wantsHere) { setSearchError('We could not find where you are. Type a town with your search.'); setLocationLabel(''); setResults([]); setDining(isDiningSearch(query)); setLoading(false); return; }
+      else params.set('location', 'anywhere');
     }
     try {
       const response = await fetch(`/api/search?${params}`);
       const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || 'Search is temporarily unavailable.');
-      if (!Array.isArray(payload.suggestions)) throw new Error('Search is temporarily unavailable.');
+      if (!response.ok) throw new Error(payload.error || 'unavailable');
+      if (!Array.isArray(payload.suggestions)) throw new Error('unavailable');
       if (requestId !== requestIdRef.current) return;
       if (shouldOfferDemoRestaurant(query, payload.suggestions, payload.partial)) demoResult = [illustrativeDemo];
       setResults([...demoResult, ...payload.suggestions]);
@@ -141,7 +116,7 @@ export default function SearchScreen() {
         } finally { if (requestId === requestIdRef.current) setCheckingReviews(false); }
       }
     } catch (error) {
-      if (requestId === requestIdRef.current) { setSearchError(error instanceof Error ? error.message : 'Search unavailable'); setResults(demoResult); }
+      if (requestId === requestIdRef.current) { console.error('[search]', error); setSearchError('We could not load this. Check your internet and try again.'); setResults(demoResult); }
     } finally { if (requestId === requestIdRef.current) setLoading(false); }
   };
   const navigateSearch = (query: string, where = '', need = diningNeed, extra: Record<string,string> = {}) => {
@@ -159,344 +134,33 @@ export default function SearchScreen() {
   const handleClear = () => { setLocationInput(''); setDiningNeed(''); void router.push('/app/search', undefined, { shallow: true, locale }); };
   const handlePopularSearch = (term: string) => navigateSearch(term);
   const useLocation = () => {
-    if (!navigator.geolocation) { setSearchError("Location is unavailable. Enter a city instead."); return; }
+    if (!navigator.geolocation) { setSearchError('We could not find where you are. Type a town with your search.'); return; }
     setLoading(true);
     navigator.geolocation.getCurrentPosition(position => {
       setLocationInput('');
       navigateSearch(parseSearchQuery(searchQuery || "restaurants").placeName, '', diningNeed, { location: 'current', lat: String(position.coords.latitude), lng: String(position.coords.longitude) });
-    }, () => { setLoading(false); setSearchError('Location access was not available. Enter a city to continue.'); }, { timeout: 10000 });
+    }, () => { setLoading(false); setSearchError('We could not find where you are. Type a town with your search.'); }, { timeout: 10000 });
   };
 
-  return (
-    <>
-      <Head>
-        <title>{searchQuery ? `${searchQuery} - Search` : copy("Search")} | TavvY</title>
-        <meta name={"description"} content="Search for places on TavvY" />
-      </Head>
-
-      <AppLayout>
-        <div className="search-screen" style={{ backgroundColor: theme.background }}>
-          {/* Search Header */}
-          <header className="search-header">
-            <form onSubmit={handleSearch} className="search-form">
-              <div className="search-input-container" style={{ backgroundColor: theme.surface }}>
-                <FiSearch size={20} color={theme.textSecondary} />
-                <input
-                  type="text"
-                  placeholder={copy("Search places, categories, cities...")}
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  style={{ color: theme.text }}
-                  autoFocus
-                />
-                {searchQuery && (
-                  <button type="button" className="clear-button" onClick={handleClear}>
-                    <FiX size={18} color={theme.textSecondary} />
-                  </button>
-                )}
-              </div>
-              <button type={"submit"} className="search-button" style={{ backgroundColor: theme.primary }}>
-                {copy("Search")}</button>
-            </form>
-            <div className="search-scope"><button type="button" className="near-me-button" onClick={useLocation}>{copy("Near me")}</button>
-            <p className="resolved-location" role="status">{copy(locationLabel)}{checkingReviews ? ' · '+copy('Checking guest reports…') : ''}</p></div>
-          </header>
-
-          {/* Content */}
-          <div className="search-content">
-            {(dining || isDiningSearch(searchQuery)) && <section className="dining-needs">
-              <h2 style={{ color: theme.text }}>{copy("What matters for this meal?")}</h2>
-              <div className="need-list">{DINING_NEEDS.map(need => <button key={need.id} type="button" aria-pressed={diningNeed === need.id} onClick={() => {
-                const next = diningNeed === need.id ? '' : need.id;
-                if (searchQuery.trim()) navigateSearch(searchQuery, '', next, Object.fromEntries(["location",'lat','lng'].flatMap(key => typeof router.query[key] === 'string' ? [[key, router.query[key] as string]] : []))); else setDiningNeed(next);
-              }}>{copy(need.label)}</button>)}</div>
-            </section>}
-            {!!searchError && <p role="alert" style={{ color: theme.text }}>{copy(searchError)}</p>}
-            {!hasSearched ? (
-              <>
-                {/* Popular Searches */}
-                <section className="popular-section">
-                  <h2 style={{ color: theme.text }}>{copy("Popular Searches")}</h2>
-                  <div className="popular-tags">
-                    {POPULAR_SEARCHES.map((term) => (
-                      <button
-                        key={term}
-                        className="popular-tag"
-                        onClick={() => handlePopularSearch(term)}
-                        style={{ backgroundColor: theme.surface, color: theme.text }}
-                      >
-                        {term}
-                      </button>
-                    ))}
-                  </div>
-                </section>
-
-                {/* Browse Categories */}
-                <section className="browse-section">
-                  <h2 style={{ color: theme.text }}>Browse by Category</h2>
-                  <div className="category-list">
-                    {[
-                      { name: "Restaurants", icon: '🍽️' },
-                      { name: 'Coffee & Tea', icon: '☕' },
-                      { name: 'Bars & Nightlife', icon: '🍺' },
-                      { name: "Shopping", icon: '🛍️' },
-                      { name: "Hotels", icon: '🏨' },
-                      { name: "Attractions", icon: '🎡' },
-                      { name: "Services", icon: '🔧' },
-                      { name: 'Health & Medical', icon: '🏥' },
-                    ].map((cat) => (
-                      <button
-                        key={cat.name}
-                        className="category-item"
-                        onClick={() => handlePopularSearch(cat.name)}
-                        style={{ backgroundColor: theme.cardBackground }}
-                      >
-                        <span className="category-icon">{cat.icon}</span>
-                        <span style={{ color: theme.text }}>{cat.name}</span>
-                      </button>
-                    ))}
-                  </div>
-                </section>
-              </>
-            ) : loading ? (
-              <div className="loading-container">
-                <div className="loading-spinner" />
-                <p style={{ color: theme.textSecondary }}>{copy('Searching…')}</p>
-              </div>
-            ) : searchError && results.length === 0 ? (
-              <div className="empty-state"><h3 style={{ color: theme.text }}>{copy('Search is temporarily unavailable.')}</h3><p style={{ color: theme.textSecondary }}>{copy(searchError)}</p><button className="browse-button" onClick={() => performSearch(searchQuery, locationInput, diningNeed)} style={{ color: theme.primary }}>{copy('Retry search')}</button></div>
-            ) : results.length === 0 ? (
-              <div className="empty-state">
-                <FiSearch size={48} color={theme.textTertiary} />
-                <h3 style={{ color: theme.text }}>{copy("No results found")}</h3>
-                <p style={{ color: theme.textSecondary }}>
-                  {copy('Try another search or location.')}
-                </p>
-                <button 
-                  className="browse-button"
-                  onClick={handleClear}
-                  style={{ color: theme.primary }}
-                >
-                  {copy('Categories')}
-                </button>
-              </div>
-            ) : (
-              <>
-                <div className="results-header">
-                  <Link href={{ pathname: '/app/map', query: router.query }} locale={locale}>Show on map</Link>
-                  <p style={{ color: theme.textSecondary }}>
-                    {results.length} result{results.length !== 1 ? 's' : ''}
-                  </p>
-                </div>
-                <div className="results-list">
-                  {results.map((place) => place.isDemo ? (
-                    <Link key={place.id} href={DEMO_RESTAURANT_HREF} locale={locale} className="demo-result">
-                      <img src={place.photo_url} alt="Trattoria Tavvy pasta" />
-                      <span><strong>{place.name}</strong><small>{copy("Illustrative demo")}</small><em>{copy("View demo")}</em></span>
-                    </Link>
-                  ) : (
-                    <div key={place.id} className="result-item">
-                      <PlaceCard place={place} compact showQuickActions={false} showReviewSummary />
-
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-
-        <style jsx>{`
-          .near-me-button { min-height: 40px; margin-top: 8px; padding: 6px 12px; border: 1px solid ${theme.border}; border-radius: 10px; color: ${theme.text}; background: ${theme.surface}; cursor: pointer; }
-          .resolved-location { margin: 8px 0 0; color: ${theme.textSecondary}; font-size: 13px; }
-          .search-screen {
-            min-height: 100vh;
-            padding-bottom: 100px;
-          }
-          
-          .search-header {
-            padding: ${spacing.lg}px;
-            padding-top: max(${spacing.lg}px, env(safe-area-inset-top));
-            position: sticky;
-            top: 0;
-            background: ${theme.background};
-            z-index: 10;
-          }
-          
-          .search-form {
-            display: flex;
-            gap: ${spacing.sm}px;
-          }
-          
-          .search-input-container {
-            flex: 1;
-            display: flex;
-            align-items: center;
-            gap: ${spacing.sm}px;
-            padding: 12px 16px;
-            border-radius: ${borderRadius.md}px;
-          }
-          
-          .search-input-container input {
-            flex: 1;
-            border: none;
-            background: transparent;
-            font-size: 16px;
-            outline: none;
-          }
-          
-          .clear-button {
-            background: none;
-            border: none;
-            cursor: pointer;
-            padding: 4px;
-          }
-          
-          .search-button {
-            padding: 12px 20px;
-            border-radius: ${borderRadius.md}px;
-            border: none;
-            color: white;
-            font-size: 16px;
-            font-weight: 600;
-            cursor: pointer;
-          }
-          
-          .search-content {
-            padding: 0 ${spacing.lg}px;
-          }
-          .search-scope{display:flex;align-items:center;gap:12px;min-height:44px}.search-scope p{margin:0;font-size:12px}.dining-needs { margin-bottom: 8px; }
-          .dining-needs h2 { font-size: 13px; margin: 0 0 6px; }
-          .need-list { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
-          .need-list button { flex: none; border: 1px solid ${theme.border}; border-radius: 20px; background: ${theme.surface}; color: ${theme.text}; padding: 9px 12px; font-size: 13px; min-height:44px; }
-          .need-list button[aria-pressed="true"] { background: ${theme.primary}; color: white; font-weight: 700; }
-          .match-reason { font-size: 12px; margin: 4px 12px 14px; }
-          
-          .popular-section,
-          .browse-section {
-            margin-bottom: ${spacing.xl}px;
-          }
-          
-          .popular-section h2,
-          .browse-section h2 {
-            font-size: 18px;
-            font-weight: 600;
-            margin: 0 0 ${spacing.md}px;
-          }
-          
-          .popular-tags {
-            display: flex;
-            flex-wrap: wrap;
-            gap: ${spacing.sm}px;
-          }
-          
-          .popular-tag {
-            padding: 8px 16px;
-            border-radius: ${borderRadius.full}px;
-            border: none;
-            font-size: 14px;
-            cursor: pointer;
-          }
-          
-          .category-list {
-            display: flex;
-            flex-direction: column;
-            gap: ${spacing.sm}px;
-          }
-          
-          .category-item {
-            display: flex;
-            align-items: center;
-            gap: ${spacing.md}px;
-            padding: ${spacing.md}px;
-            border-radius: ${borderRadius.md}px;
-            border: none;
-            cursor: pointer;
-            text-align: left;
-          }
-          
-          .category-icon {
-            font-size: 24px;
-          }
-          
-          .loading-container {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            padding: 60px;
-          }
-          
-          .loading-spinner {
-            width: 32px;
-            height: 32px;
-            border: 3px solid ${theme.surface};
-            border-top-color: ${theme.primary};
-            border-radius: 50%;
-            animation: spin 1s linear infinite;
-            margin-bottom: ${spacing.md}px;
-          }
-          
-          @keyframes spin { to { transform: rotate(360deg); } }
-          
-          .empty-state {
-            text-align: center;
-            padding: 60px 20px;
-          }
-          
-          .empty-state h3 {
-            font-size: 20px;
-            font-weight: 600;
-            margin: ${spacing.lg}px 0 ${spacing.sm}px;
-          }
-          
-          .empty-state p {
-            font-size: 14px;
-            margin: 0 0 ${spacing.lg}px;
-          }
-          
-          .browse-button {
-            background: none;
-            border: none;
-            font-size: 16px;
-            font-weight: 600;
-            cursor: pointer;
-          }
-          
-          .results-header {
-            display:flex;align-items:center;justify-content:space-between;gap:12px;
-            padding: ${spacing.sm}px 0 ${spacing.md}px;
-          }
-          
-          .results-header p {
-            font-size: 12px;
-            margin: 0;
-          }
-          
-          .results-list {
-            display: flex;
-            flex-direction: column;
-            gap: ${spacing.md}px;
-          }
-          
-          .result-item {
-            text-decoration: none;
-          }
-          .demo-result { display: flex; align-items: center; gap: 14px; padding: 12px; border-radius: 16px; background: ${theme.surface}; color: ${theme.text}; text-decoration: none; }
-          .demo-result img { width: 76px; height: 76px; border-radius: 12px; object-fit: cover; }
-          .demo-result span { display: flex; flex-direction: column; gap: 4px; }
-          .demo-result strong { font-size: 17px; }
-          .demo-result small { color: ${theme.textSecondary}; font-size: 13px; }
-          .demo-result em { color: #006B72; font-size: 12px; font-style: normal; font-weight: 700; }
-        `}</style>
-      </AppLayout>
-    </>
-  );
+  const scope = Object.fromEntries(['location', 'lat', 'lng'].flatMap(key => typeof router.query[key] === 'string' ? [[key, router.query[key] as string]] : []));
+  return <AppLayout><Head><title>{`${searchQuery || copy('Search')} | Tavvy`}</title><meta name="description" content="Search for places on Tavvy" /></Head>
+    <div className="seek"><StepForm step={0} of={0} onBack={() => {}} onClose={() => {}}><section>
+      <h1>{copy('Find a place')}</h1>
+      <form className="top" role="search" onSubmit={handleSearch}><label className="search"><FiSearch size={20} aria-hidden="true" /><input type="search" enterKeyHint="search" autoFocus={!q && !category} aria-label={copy('Search')} placeholder={copy('Type a name, a kind of food or a town.')} value={searchQuery} onChange={event => setSearchQuery(event.target.value)} />{searchQuery && <button type="button" aria-label={copy('Clear')} onClick={handleClear}><FiX size={20} /></button>}</label></form>
+      <div className="chips"><button type="button" className={`chip ${locationLabel === 'Near you' ? 'on' : ''}`} onClick={useLocation}><FiNavigation size={16} aria-hidden="true" />{copy('Near me')}</button>{hasSearched && results.length > 0 && <Link className="chip" href={{ pathname: '/app/map', query: router.query }} locale={locale}><FiMapPin size={16} aria-hidden="true" />{copy('Map')}</Link>}</div>
+      {(dining || isDiningSearch(searchQuery)) && <><h2>{copy('What matters for this meal?')}</h2><div className="chips strip" role="group" aria-label={copy('What matters for this meal?')}>{DINING_NEEDS.map(need => <button key={need.id} type="button" className={`chip ${diningNeed === need.id ? 'on' : ''}`} aria-pressed={diningNeed === need.id} onClick={() => { const next = diningNeed === need.id ? '' : need.id; if (searchQuery.trim()) navigateSearch(searchQuery, '', next, scope); else setDiningNeed(next); }}>{copy(need.label)}</button>)}</div></>}
+      {!hasSearched ? <><h2>{copy('Some ideas')}</h2><div className="chips">{IDEAS.map(idea => <button type="button" key={idea} className="chip" onClick={() => navigateSearch(copy(idea))}>{copy(idea)}</button>)}</div></>
+        : loading ? <p className="hint" role="status">{copy('Searching…')}</p>
+        : <>{searchError && <><p className="note" role="alert">{copy(searchError)}</p><button type="button" className="text" onClick={() => void performSearch(searchQuery, locationInput, diningNeed)}>{copy('Try again')}</button></>}
+          {!searchError && !results.length && <><p className="note">{copy('Nothing matches that. Try another word.')}</p><Link className="main" href="/app/add" locale={locale}>{copy('Add a place')}</Link></>}
+          {results.length > 0 && <p className="hint" role="status">{[locationLabel && copy(locationLabel), checkingReviews && copy('Looking for reviews…')].filter(Boolean).join(' · ')}</p>}
+          <div className="found">{results.map(place => place.isDemo ? <Link key={place.id} href={DEMO_RESTAURANT_HREF} locale={locale} className="demo"><img src={place.photo_url} alt="" /><span><b>{place.name}</b><small>{copy('An example of a full page')}</small></span></Link> : <PlaceCard key={place.id} place={place} showReviewSummary />)}</div></>}
+    </section></StepForm></div>
+    <style jsx global>{`
+.seek .ask section{max-width:1080px}.seek .search,.seek .note,.seek .main{max-width:600px;box-sizing:border-box}.seek .top{margin:0 0 14px}.seek .search button{flex:none;width:44px;height:44px;border:0;background:none;color:var(--muted);display:grid;place-items:center;cursor:pointer}.seek input[type=search]::-webkit-search-cancel-button{display:none}
+.seek .chip{display:inline-flex;align-items:center;gap:8px;text-decoration:none}.seek .strip{flex-wrap:nowrap;overflow-x:auto;margin-inline:-20px;padding:2px 20px;scrollbar-width:none}.seek .strip::-webkit-scrollbar{display:none}.seek .strip .chip{flex:none}
+.seek .found{display:grid;gap:14px;margin-top:10px}.seek .demo{display:flex;align-items:center;gap:14px;padding:12px;border-radius:20px;background:var(--panel);color:var(--text);text-decoration:none;align-self:start}.seek .demo img{width:76px;height:76px;border-radius:14px;object-fit:cover}.seek .demo b{display:block;font-size:17px}.seek .demo small{display:block;font-size:15px;color:var(--muted);margin-top:3px}
+@media(min-width:760px){.seek .found{grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}.seek .strip{flex-wrap:wrap;margin-inline:0;padding-inline:0}}
+    `}</style></AppLayout>;
 }
-
-export async function getStaticProps({ locale }: { locale: string }) {
-  return {
-    props: {
-      ...(await serverSideTranslations(locale, ['common'])),
-    },
-  };
-}
+export const getStaticProps = async ({ locale }: { locale: string }) => ({ props: { ...(await serverSideTranslations(locale, ['common'])) } });
