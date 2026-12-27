@@ -1,5 +1,18 @@
 # Tavvy current engineering status
 
+## Every screen rebuilt in one look — December 27, 2026 (LIVE)
+
+Home, map, search, Tools, cities, rides, Atlas, RV & Camping, cruises, food menus, business claims and
+restaurant pages now share `components/StepForm.tsx`: one main button, few words, light and dark,
+17 languages (`npm test` guards untranslated phrases). Search understands "pizza boston"
+(`lib/smartQueryParser.ts`) and works without a location; location is asked for only on tap. Removed because
+nothing was behind them: map filters, a wrong color legend, invented weather, Pro promises, following
+authors. Tools comes from `lib/toolDirectory.ts`; empty tools stay hidden (`TOOLS_WAITING_FOR_CONTENT`).
+Places from the outside directory show their real type and "Be the first", not "unavailable".
+The About page keeps the family story word for word: do not reword it.
+
+Checks: TypeScript, existing suites with no new failures, production build, 47 pages opened four ways on the live site.
+
 ## Fewer questions per screen — December 26, 2026 (web released)
 
 Writing a review asks one group of words per screen, then an optional note; it can be posted from any
