@@ -116,8 +116,7 @@ export function useProSubscription() {
       }
 
       // Return the Stripe checkout URL
-      // The frontend should redirect to: https://checkout.stripe.com/pay/{sessionId}
-      return data.sessionId;
+      return data.url || null;
     } catch (err: any) {
       console.error('Error initiating checkout:', err);
       setError(err.message);

@@ -35,9 +35,9 @@ export default function ProDashboardScreen() {
     setBusy(false); if (failure) { console.error('[pro quote]', failure); setProblem('Your quote was not sent. Please try again.'); return; }
     setLeads(list => list.map(lead => lead.id === id ? { ...lead, ...change } : lead)); setOpen('');
   };
-  const subscribe = async () => { setPaying(true); setPayProblem(false); const session = await initiateCheckout(); if (session) { window.location.href = `https://checkout.stripe.com/c/pay/${session}`; return; } setPayProblem(true); setPaying(false); };
+  const subscribe = async () => { setPaying(true); setPayProblem(false); const url = await initiateCheckout(); if (url) { window.location.href = url; return; } setPayProblem(true); setPaying(false); };
   const canQuote = isPro || isActivePro || isTrialing;
-  const planButton = <><button type="button" className="main" style={{ marginTop: 0 }} disabled={paying} onClick={() => void subscribe()}>{copy(paying ? 'Loading…' : 'Subscribe for $99 a year')}</button>{payProblem && <p className="note" role="alert">{copy('Payment could not open. Nothing was charged.')}</p>}</>;
+  const planButton = <><button type="button" className="main" style={{ marginTop: 0 }} disabled={paying} onClick={() => void subscribe()}>{copy(paying ? 'Loading…' : 'Subscribe for $199 a year')}</button>{payProblem && <p className="note" role="alert">{copy('Payment could not open. Nothing was charged.')}</p>}</>;
   const missing = provider ? PROFILE.filter(key => !String((provider as any)[key] ?? '').trim()).length : 0;
   const date = (value: string) => new Date(value).toLocaleDateString(router.locale, { month: 'short', day: 'numeric' }), money = (cents: number) => new Intl.NumberFormat(router.locale, { style: 'currency', currency: 'USD', maximumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100);
 

@@ -172,7 +172,7 @@ async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
         stripe_customer_id: customerId,
         status: "active",
         tier: "early_adopter",
-        price_per_year: 99.00, // Default price, can be updated based on Stripe data
+        price_per_year: (subscription.items.data[0]?.price.unit_amount ?? 19900) / 100, // Default price, can be updated based on Stripe data
         start_date: new Date(subscription.current_period_start * 1000).toISOString(),
         end_date: new Date(subscription.current_period_end * 1000).toISOString(),
         early_adopter_number: nextEarlyAdopterNumber,

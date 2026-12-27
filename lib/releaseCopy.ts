@@ -1171,7 +1171,7 @@ export const RELEASE_COPY_KEYS: Record<string, string> = {
   "Your plan": "proBiz23",
   "Get help": "proBiz24",
   "Payment could not open. Nothing was charged.": "proBiz25",
-  "Subscribe for $99 a year": "proBiz26",
+  "Subscribe for $199 a year": "proBiz26",
   "Uploading…": "proBiz27",
   "Where you live": "profileEdit1",
   "Your social accounts": "profileEdit2",
