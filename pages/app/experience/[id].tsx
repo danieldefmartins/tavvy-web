@@ -1,58 +1,52 @@
-import ExperiencePathEditor from '../../../components/ExperiencePathEditor';
-import { useAuth } from '../../../contexts/AuthContext';
+/** One day out: its stops in order, each one tap from its page. */
 import React, { useEffect, useState } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { serverSideTranslations } from 'next-i18next/serverSideTranslations';
+import { IoChevronForward } from 'react-icons/io5';
 import AppLayout from '../../../components/AppLayout';
-import { useThemeContext } from '../../../contexts/ThemeContext';
+import ExperiencePathEditor from '../../../components/ExperiencePathEditor';
+import StepForm from '../../../components/StepForm';
+import ToolHeader from '../../../components/ToolHeader';
+import { useAuth } from '../../../contexts/AuthContext';
+import { useReleaseCopy } from '../../../hooks/useReleaseCopy';
+import { ExperiencePath, ExperienceStop, loadEditableExperiencePath, loadExperiencePath, loadExperienceStops } from '../../../lib/experiencePaths';
+import { planLength } from '../../../lib/planLength';
 import { supabase } from '../../../lib/supabaseClient';
-import { ExperiencePath, ExperienceStop, loadExperiencePath, loadExperienceStops, loadEditableExperiencePath } from '../../../lib/experiencePaths';
 
 export default function ExperienceDetail() {
-  const router = useRouter();
-  const { user } = useAuth();
-  const { theme } = useThemeContext();
-  const id = typeof router.query.id === 'string' ? router.query.id : '';
-  const [path, setPath] = useState<ExperiencePath | null>(null);
-  const [stops, setStops] = useState<ExperienceStop[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
-  const [retry, setRetry] = useState(0);
+  const router = useRouter(), copy = useReleaseCopy(), { user } = useAuth(), id = typeof router.query.id === 'string' ? router.query.id : '';
+  const [path, setPath] = useState<ExperiencePath | null>(null), [stops, setStops] = useState<ExperienceStop[]>([]), [loading, setLoading] = useState(true), [error, setError] = useState(false), [retry, setRetry] = useState(0), [copied, setCopied] = useState(false);
+  const editing = id === 'new' || router.query.edit === '1';
   useEffect(() => {
-    if (!router.isReady) return;
-    let active = true;
-    setLoading(true); setError(false); setPath(null); setStops([]);
+    if (!router.isReady || editing) return;
+    let active = true; setLoading(true); setError(false); setPath(null); setStops([]);
     (async () => {
       try {
-        const owned = user ? await loadEditableExperiencePath(supabase, id, user.id) : null;
-        const result = owned || await loadExperiencePath(supabase, id);
-        const items = result ? await loadExperienceStops(supabase, id) : [];
+        const owned = user ? await loadEditableExperiencePath(supabase, id, user.id) : null, result = owned || await loadExperiencePath(supabase, id), items = result ? await loadExperienceStops(supabase, id) : [];
         if (active) { setPath(result); setStops(items); }
-      } catch { if (active) setError(true); }
-      finally { if (active) setLoading(false); }
+      } catch { if (active) setError(true); } finally { if (active) setLoading(false); }
     })();
     return () => { active = false; };
-  }, [id, router.isReady, retry, user?.id]);
-  return <AppLayout><Head><title>{path?.title || 'Experience'} | Tavvy</title></Head>
-    <main style={{ color: theme.text, background: theme.background, minHeight: '100vh', padding: 24, paddingBottom: 100 }}>
-      <Link href="/app/experiences">← Experiences</Link>
-      {id === 'new' || router.query.edit === '1' ? <ExperiencePathEditor pathId={id} onCancel={() => { if (id === 'new') router.push('/app/experiences'); else router.replace(`/app/experience/${id}`); }} onSaved={savedId => { setRetry(x => x + 1); router.replace(`/app/experience/${savedId}?saved=1`); }} /> : loading ? <p role="status">Loading experience…</p> : error ? <div role="alert"><p>Experience could not be loaded.</p><button onClick={() => setRetry(x => x + 1)}>Retry</button></div> : !path ? <h1>Experience not found</h1> : <>
-        {path.cover_image_url && <img src={path.cover_image_url} alt="" style={{ width: '100%', maxHeight: 320, objectFit: 'cover', borderRadius: 16, marginTop: 20 }} />}
-        {router.query.saved === '1' && <p role="status">{path.is_published ? 'Your path is published.' : 'Your private draft is saved.'}</p>}
-        {user?.id === path.owner_id && <p><Link href={`/app/experience/${id}?edit=1`}>Edit path</Link> · {path.is_published ? 'Published' : 'Private draft'}</p>}
-        <h1>{path.title}</h1><p>{path.description}</p>
-        <p>{[path.category, path.duration_minutes != null ? `${path.duration_minutes} minutes` : null].filter(Boolean).join(' · ')}</p>
-        <h2>{stops.length} stops</h2>
-        {!stops.length ? <p>No stops have been added to this experience yet.</p> : <ol>{stops.map(stop => <li key={stop.id} style={{ padding: 16, marginBottom: 12, background: theme.surface, borderRadius: 12 }}>
-          {stop.place ? <Link href={`/app/place/${stop.place_id}`}>{stop.place.name}</Link> : <span>Place unavailable</span>}
-          {stop.note && <p>{stop.note}</p>}
-        </li>)}</ol>}
-      </>}
-    </main>
-  </AppLayout>;
+  }, [id, editing, router.isReady, retry, user?.id]);
+  const share = async () => {
+    const url = `${window.location.origin}/app/experience/${id}`;
+    try { if (navigator.share) await navigator.share({ title: path?.title, url }); else { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2500); } } catch { /* The person closed the share menu. */ }
+  };
+  const mine = !!user && user.id === path?.owner_id;
+  return <AppLayout><Head><title>{`${path?.title || copy('Experiences')} | Tavvy`}</title></Head><ToolHeader title="Experiences" onBack={() => void router.push('/app/experiences')} />
+    <StepForm step={0} of={0} onBack={() => {}} onClose={() => {}}>
+      {editing ? router.isReady && <ExperiencePathEditor pathId={id} onCancel={() => void (id === 'new' ? router.push('/app/experiences') : router.replace(`/app/experience/${id}`))} onSaved={savedId => { setRetry(value => value + 1); void router.replace(`/app/experience/${savedId}?saved=1`); }} />
+        : <section className="day">{loading ? <p role="status" className="hint">{copy('Loading…')}</p>
+          : error ? <><p className="note" role="alert">{copy('We could not load this. Check your internet and try again.')}</p><button type="button" className="main" onClick={() => setRetry(value => value + 1)}>{copy('Try again')}</button></>
+          : !path ? <><h1>{copy('This one is not here')}</h1><p className="hint">{copy('It may be private or deleted.')}</p><button type="button" className="main" onClick={() => void router.push('/app/experiences')}>{copy('See all experiences')}</button></>
+          : <>{router.query.saved === '1' && <p className="note saved" role="status">{copy(path.is_published ? 'Saved. Anyone with the link can see it.' : 'Saved. Only you can see it.')}</p>}
+            {path.cover_image_url && <img className="cover" src={path.cover_image_url} alt="" />}
+            <p className="kicker">{[copy(stops.length === 1 ? '1 stop' : '{{count}} stops').replace('{{count}}', String(stops.length)), planLength(path.duration_minutes) && copy(planLength(path.duration_minutes))].filter(Boolean).join(' · ')}</p><h1>{path.title}</h1>{path.description && <p className="about">{path.description}</p>}
+            <ol className="route">{stops.map((stop, index) => <li key={stop.id}><b aria-hidden>{index + 1}</b><div>{stop.place ? <Link href={`/app/place/${stop.place_id}`}>{stop.place.name}<IoChevronForward size={17} aria-hidden /></Link> : <span>{copy('This place is no longer listed')}</span>}{stop.note && <p>{stop.note}</p>}</div></li>)}</ol>
+            {path.is_published !== false && <button type="button" className="main" onClick={() => void share()}>{copy(copied ? 'Link copied' : 'Share')}</button>}
+            {mine && <button type="button" className="text skip" onClick={() => void router.push(`/app/experience/${id}?edit=1`)}>{copy('Change it')}</button>}</>}</section>}
+    </StepForm></AppLayout>;
 }
-export async function getServerSideProps({ locale }: { locale: string }) {
-  return { props: { ...(await serverSideTranslations(locale || 'en', ['common'])) } };
-}
+export async function getServerSideProps({ locale }: { locale: string }) { return { props: { ...(await serverSideTranslations(locale || 'en', ['common'])) } }; }

@@ -65,22 +65,38 @@ export async function loadEditableExperiencePath(db: any, id: string, userId: st
   if (error) throw error;
   return data;
 }
-export async function searchExperiencePlaces(db: any, query: string): Promise<{ id: string; name: string; city: string | null; region: string | null }[]> {
-  const text = query.trim();
+export interface FoundStop { id: string; name: string; city: string | null; region: string | null }
+/** "Tatte Boston" finds Tatte in Boston; otherwise places in the same town as the last stop come first. */
+export async function searchExperiencePlaces(db: any, query: string, near?: string | null): Promise<FoundStop[]> {
+  const text = query.replace(/,/g, ' ').replace(/\s+/g, ' ').trim();
   if (text.length < 2) return [];
-  const escaped = text.replace(/[\\%_]/g, value => '\\' + value);
-  const { data, error } = await db.from('places').select('id,name,city,region').ilike('name', '%' + escaped + '%').order('name').order('id').limit(20);
-  if (error) throw error;
-  return data || [];
+  const literal = (value: string) => value.replace(/[\\%_]/g, letter => '\\' + letter);
+  // One town is quick to look through; everywhere goes through Tavvy's own search.
+  const inTown = async (name: string, city: string): Promise<FoundStop[]> => {
+    const { data, error } = await db.from('places').select('id,name,city,region').ilike('name', '%' + literal(name) + '%').eq('city', city).order('name').limit(12);
+    if (error) throw error;
+    return data || [];
+  };
+  const everywhere = async (): Promise<FoundStop[]> => {
+    const site = typeof window !== 'undefined' && window.location?.origin?.startsWith('http') ? window.location.origin : 'https://tavvy.com';
+    const response = await fetch(site + '/api/search?evidence=defer&location=anywhere&limit=30&q=' + encodeURIComponent(text));
+    if (!response.ok) throw new Error('Places could not be loaded.');
+    return ((await response.json()).suggestions || []).filter((place: any) => validPathId(String(place.id))).map((place: any) => ({ id: place.id, name: place.name, city: place.city || place.locality || null, region: place.region || null }));
+  };
+  const words = text.split(' '), town = (from: number) => words.slice(from).map(word => word[0].toUpperCase() + word.slice(1)).join(' ');
+  const tries = [...(words.length > 1 ? [inTown(words.slice(0, -1).join(' '), town(-1))] : []), ...(words.length > 2 ? [inTown(words.slice(0, -2).join(' '), town(-2))] : []), ...(near ? [inTown(text, near)] : []), everywhere()];
+  const settled = await Promise.allSettled(tries), found = settled.flatMap(result => result.status === 'fulfilled' ? result.value : []);
+  if (!found.length && settled.some(result => result.status === 'rejected')) throw new Error('Places could not be loaded.');
+  return Array.from(new Map(found.map(place => [place.id, place])).values()).slice(0, 12);
 }
 export function validateExperienceDraft(draft: ExperienceDraft, publish: boolean): string | null {
-  if (!draft.title.trim() || draft.title.trim().length > 200) return 'Give your path a title of 1–200 characters.';
+  if (!draft.title.trim() || draft.title.trim().length > 200) return 'Give it a name first.';
   if (draft.description.length > 5000 || draft.category.length > 80) return 'Keep the description under 5,000 characters and category under 80.';
   if (draft.duration_minutes && (!/^\d+$/.test(draft.duration_minutes) || Number(draft.duration_minutes) < 1 || Number(draft.duration_minutes) > 525600)) return 'Enter a duration between 1 and 525,600 minutes, or leave it blank.';
   if (draft.cover_image_url && !/^https?:\/\//i.test(draft.cover_image_url.trim())) return 'Use an http or https image URL, or leave it blank.';
   if (draft.stops.length > 100) return 'A path can have up to 100 stops.';
   if (draft.stops.some(stop => !validPathId(stop.place_id) || stop.note.length > 2000)) return 'Choose real places and keep each stop note under 2,000 characters.';
-  if (publish && !draft.stops.length) return 'Add at least one place before publishing.';
+  if (publish && !draft.stops.length) return 'Add at least one stop first.';
   return null;
 }
 export async function saveExperienceDraft(db: any, id: string | null, draft: ExperienceDraft, publish: boolean): Promise<string> {

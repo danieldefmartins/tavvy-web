@@ -58,6 +58,7 @@ export default function AddPlacePage() {
       if (router.query.continue && kindOf(saved.form.kind) && saved.form.address) setStep('name');
       else if (universeId) setStep('where');
     } else if (universeId) { setForm({ ...EMPTY, kind: 'place' }); setStep('where'); }
+    if (!universeId && !router.query.continue && kindOf(String(router.query.kind || '')) && saved?.form?.kind !== router.query.kind) { setForm({ ...EMPTY, kind: String(router.query.kind) }); setStep('where'); }
     setReady(true);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router.isReady]);
