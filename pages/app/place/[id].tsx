@@ -1,3 +1,4 @@
+import { isPlaceSaved, removeSavedPlace } from '../../../lib/savedPlaces';
 import PlaceLoading from '../../../components/PlaceLoading';
 import {serverSideTranslations} from 'next-i18next/serverSideTranslations';
 import { placeHasMenu } from '../../../lib/dishListMenu';
@@ -106,7 +107,7 @@ function PlaceDetailContent({resolvedPlaceId,placeShare}:{resolvedPlaceId?:strin
     if (!user || (!saveId&&!externalSaveId)) { setSaved(false); return; }
     let cancelled = false;
     Promise.all([
-      saveId?supabase.from('saved_places').select('id').eq('user_id',user.id).eq('place_id',saveId).maybeSingle():Promise.resolve({data:null,error:null}),
+      saveId?isPlaceSaved(supabase,user.id,saveId).then(data=>({data,error:null}),error=>({data:null,error})):Promise.resolve({data:null,error:null}),
       externalSaveId?supabase.from('saved_external_places').select('id').eq('user_id',user.id).eq('external_id',externalSaveId).maybeSingle():Promise.resolve({data:null,error:null}),
     ]).then(([canonical,external])=>{if(!cancelled&&!canonical.error&&!external.error)setSaved(!!(canonical.data||external.data));});
     return () => { cancelled = true; };
@@ -135,6 +136,8 @@ function PlaceDetailContent({resolvedPlaceId,placeShare}:{resolvedPlaceId?:strin
     return () => { cancelled = true; };
   }, [placeUuid]);
 
+  // Opened from the full list of reviews.
+  useEffect(() => { if (router.query.review === '1' && data?.place?.id) setReviewOpen(true); }, [router.query.review, data?.place?.id]);
   const onSave = async () => {
     // Not signed in → send to the sign in / sign up page (returns here after).
     if (!user) { router.push(`/app/login?redirect=${redirectTo}`); return; }
@@ -149,7 +152,7 @@ function PlaceDetailContent({resolvedPlaceId,placeShare}:{resolvedPlaceId?:strin
           : await supabase.from('saved_external_places').insert({user_id:user.id,external_id:externalSaveId!,place_name:String(data.place.name).slice(0,200),category:String(data.place.category||'Place').slice(0,120),city:data.place.city?String(data.place.city).slice(0,120):null,region:data.place.region?String(data.place.region).slice(0,120):null});
         if (error && error.code !== '23505') throw error; // ignore already-saved
       } else {
-        if(saveId){const {error}=await supabase.from('saved_places').delete().eq('user_id',user.id).eq('place_id',saveId);if(error)throw error;}
+        if(saveId)await removeSavedPlace(supabase,user.id,saveId);
         if(externalSaveId){const {error}=await supabase.from('saved_external_places').delete().eq('user_id',user.id).eq('external_id',externalSaveId);if(error)throw error;}
       }
     } catch (e) {

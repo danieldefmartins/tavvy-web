@@ -1,3 +1,4 @@
+import { isPlaceSaved, removeSavedPlace, savePlace } from '../../../lib/savedPlaces';
 import React, { useState, useEffect } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
@@ -95,14 +96,7 @@ export default function PlaceDetailsScreen({ placeId }: { placeId?: string }) {
         setUserId(data.user.id);
         // Check if this place is saved
         if (id) {
-          supabase.from('saved_places')
-            .select('id')
-            .eq('user_id', data.user.id)
-            .eq('place_id', id)
-            .maybeSingle()
-            .then(({ data: saved }) => {
-              setIsSaved(!!saved);
-            });
+          isPlaceSaved(supabase, data.user.id, String(id)).then(setIsSaved).catch(() => undefined);
         }
       }
     });
@@ -117,17 +111,10 @@ export default function PlaceDetailsScreen({ placeId }: { placeId?: string }) {
       return;
     }
 
-    if (isSaved) {
-      await supabase.from('saved_places')
-        .delete()
-        .eq('user_id', userId)
-        .eq('place_id', id);
-      setIsSaved(false);
-    } else {
-      await supabase.from('saved_places')
-        .insert({ user_id: userId, place_id: id });
-      setIsSaved(true);
-    }
+    const next = !isSaved;
+    setIsSaved(next);
+    try { await (next ? savePlace(supabase, userId, String(id)) : removeSavedPlace(supabase, userId, String(id))); }
+    catch { setIsSaved(!next); }
   };
 
   useEffect(() => {

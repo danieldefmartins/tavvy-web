@@ -1,9 +1,9 @@
 /** Display a reported visit date without shifting its calendar day across timezones. */
-export function reviewDateLabel(value?: string | null, dateSource?: string): string {
+export function reviewDateLabel(value?: string | null, dateSource?: string, locale?: string): string {
   if (!value) return 'Date unavailable';
   const isCalendarDate = dateSource === 'reported' || /^\d{4}-\d{2}-\d{2}$/.test(value);
   const date = new Date(isCalendarDate ? `${value.slice(0,10)}T12:00:00Z` : value);
-  return Number.isNaN(date.getTime()) ? 'Date unavailable' : date.toLocaleDateString(undefined, { year:'numeric', month:'short', day:'numeric', ...(isCalendarDate ? {timeZone:'UTC'} : {}) });
+  return Number.isNaN(date.getTime()) ? 'Date unavailable' : date.toLocaleDateString(locale, { year:'numeric', month:'short', day:'numeric', ...(isCalendarDate ? {timeZone:'UTC'} : {}) });
 }
 
 export const DIETARY_FILTERS = [{key:'nut_free',label:'Nut-free'},{key:'gluten_free',label:'Gluten-free'},{key:'dairy_free',label:'Dairy-free'},{key:'vegan',label:'Vegan'},{key:'vegetarian',label:'Vegetarian'}] as const;
