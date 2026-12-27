@@ -3,10 +3,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { serverSideTranslations } from 'next-i18next/serverSideTranslations';
-import { IoCheckmark, IoChevronBack, IoChevronForward, IoClose, IoLocationOutline, IoSearch } from 'react-icons/io5';
+import { IoCheckmark, IoChevronForward, IoLocationOutline, IoSearch } from 'react-icons/io5';
 import AppLayout from '../../../components/AppLayout';
+import StepForm from '../../../components/StepForm';
 import { useAuth } from '../../../contexts/AuthContext';
-import { useThemeContext } from '../../../contexts/ThemeContext';
 import { useReleaseCopy } from '../../../hooks/useReleaseCopy';
 import { supabase } from '../../../lib/supabaseClient';
 
@@ -25,7 +25,7 @@ function areaFrom(feature: any): Area | null {
 }
 
 export default function NewProjectPage() {
-  const copy = useReleaseCopy(), router = useRouter(), { isDark } = useThemeContext(), { user } = useAuth();
+  const copy = useReleaseCopy(), router = useRouter(), { user } = useAuth();
   const [step, setStep] = useState<Step>('service'), [form, setForm] = useState(EMPTY), [index, setIndex] = useState(0);
   const [services, setServices] = useState<Service[]>([]), [failed, setFailed] = useState(false), [retry, setRetry] = useState(0), [search, setSearch] = useState('');
   const [questions, setQuestions] = useState<Question[]>([]);
@@ -109,8 +109,7 @@ export default function NewProjectPage() {
   const number = step === 'service' ? 1 : step === 'questions' ? 2 : step === 'about' ? 3 : 4;
 
   return <><Head><title>{copy('What do you need help with?')} | Tavvy Pros</title></Head><AppLayout hideTabBar>
-    <main className={`ask ${isDark ? 'dark' : ''}`}>
-      {step !== 'done' && <header><button type="button" className="round" aria-label={copy('Back')} onClick={back}><IoChevronBack size={22} /></button><div className="steps" role="img" aria-label={`${number} / 4`}>{[1, 2, 3, 4].map(n => <i key={n} className={n <= number ? 'on' : ''} />)}</div><button type="button" className="round" aria-label={copy('Close')} onClick={() => void router.push('/app/pros')}><IoClose size={22} /></button></header>}
+    <StepForm step={step === 'done' ? 0 : number} of={4} onBack={back} onClose={() => void router.push('/app/pros')}>
       {step === 'service' && <section><h1 ref={heading} tabIndex={-1}>{copy('What do you need help with?')}</h1>
         <label className="search"><IoSearch size={20} aria-hidden /><input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder={copy('Search services')} aria-label={copy('Search services')} /></label>
         {failed && <div role="alert" className="note">{copy('Services could not be loaded.')} <button type="button" className="text" onClick={() => setRetry(n => n + 1)}>{copy('Try again')}</button></div>}
@@ -141,23 +140,7 @@ export default function NewProjectPage() {
         <button type="submit" className="main" disabled={busy || !form.name.trim() || !form.email.trim()}>{copy(busy ? 'Sending…' : 'Send my request')}</button></form>
       </section>}
       {step === 'done' && <section className="done"><span className="tick"><IoCheckmark size={34} aria-hidden /></span><h1 ref={heading} tabIndex={-1}>{copy('Request sent')}</h1><p>{copy(user ? 'Local pros can now see your project. Their replies will be in your Tavvy messages.' : 'Your request is saved. Local pros can now see it.')}</p><button type="button" className="main" onClick={() => void router.push('/app/pros')}>{copy('Browse pros')}</button></section>}
-      <style jsx>{`
-        .ask{--bg:#f7f7fa;--panel:#fff;--text:#202124;--muted:#596170;--line:#e3dfe9;--accent:#6c2496;--link:#6c2496;--tint:#f1e6f8;min-height:100vh;background:var(--bg);color:var(--text);padding:calc(12px + env(safe-area-inset-top)) 20px calc(40px + env(safe-area-inset-bottom))}
-        .ask.dark{--bg:#111018;--panel:#1d1a26;--text:#f8fafc;--muted:#bcc5d3;--line:#383344;--accent:#8a3bb8;--link:#d9a8f5;--tint:#36204a}
-        header,section{max-width:600px;margin:0 auto}header{display:flex;align-items:center;justify-content:space-between;margin-bottom:22px}
-        .round{width:44px;height:44px;border:0;border-radius:50%;background:var(--panel);color:var(--text);display:grid;place-items:center;cursor:pointer}.steps{display:flex;gap:6px}.steps i{width:24px;height:5px;border-radius:3px;background:var(--line)}.steps i.on{background:var(--accent)}
-        h1{font-size:30px;line-height:1.14;letter-spacing:-.03em;margin:0 0 20px;font-weight:700;outline:none;text-wrap:balance}h2{font-size:17px;font-weight:700;margin:24px 0 10px}.kicker{margin:0 0 6px;color:var(--muted);font-size:15px}
-        .search{display:flex;align-items:center;gap:10px;background:var(--panel);border-radius:18px;padding:0 16px;margin-bottom:6px;color:var(--muted)}.search input{flex:1;min-width:0;border:0;background:none;color:var(--text);font:inherit;font-size:17px;min-height:52px;outline:none}.search:focus-within{box-shadow:0 0 0 2px var(--link)}
-        .chips{display:flex;flex-wrap:wrap;gap:9px}.chip,.ghost{min-height:44px;border:0;border-radius:22px;background:var(--panel)}.chip{padding:10px 17px;color:var(--text);font:inherit;font-size:16px;cursor:pointer}.chip.on{background:var(--accent);color:#fff}
-        .list{display:grid;gap:9px;margin-bottom:18px}.list.tight{margin-top:9px}.row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:54px;padding:13px 18px;border:2px solid transparent;border-radius:18px;background:var(--panel);color:var(--text);font:inherit;font-size:17px;text-align:start;cursor:pointer}.group + .row{margin-top:26px}.row.on{border-color:var(--link)}.row span{display:flex;align-items:center;gap:8px}
-        .field{display:block;box-sizing:border-box;width:100%;border:1.5px solid var(--line);border-radius:18px;background:var(--panel);color:var(--text);font:inherit;font-size:17px;padding:14px 16px;min-height:54px;resize:vertical}label{display:block;font-size:15px;font-weight:600;margin-bottom:16px}label .field{margin-top:7px;font-weight:400}label.search{font-weight:400}
-        .switch{display:flex;align-items:center;gap:14px;width:100%;border:0;border-radius:18px;background:var(--panel);color:var(--text);padding:15px 18px;font:inherit;font-size:16px;text-align:start;cursor:pointer}.switch span{flex:1}.switch small{display:block;font-size:14px;line-height:1.4;color:var(--muted);margin-top:3px}.switch i{flex:none;width:50px;height:30px;border-radius:15px;background:var(--line);position:relative;transition:background .18s}.switch i::after{content:'';position:absolute;top:3px;inset-inline-start:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:inset-inline-start .18s}.switch i.on{background:var(--accent)}.switch i.on::after{inset-inline-start:23px}
-        .main{width:100%;min-height:54px;margin-top:20px;border:0;border-radius:17px;background:var(--accent);color:#fff;font:inherit;font-size:17px;font-weight:700;cursor:pointer}.main:disabled{opacity:.45;cursor:default}.text{border:0;background:none;color:var(--link);font:inherit;font-weight:700;min-height:44px;cursor:pointer}
-        .skip{display:block;margin:6px auto 0;font-size:17px;padding:0 20px}.note{background:var(--panel);border-radius:16px;padding:13px 16px;font-size:16px;line-height:1.4;margin:16px 0 0}.hint{font-size:15px;color:var(--muted);margin:10px 2px 0}.center{text-align:center}
-        .done{text-align:center;padding-top:18vh;max-width:420px}.done p{font-size:17px;line-height:1.5;color:var(--muted);margin:0 0 8px}.done h1{margin-bottom:10px}.tick{width:72px;height:72px;border-radius:50%;background:var(--tint);color:var(--link);display:inline-grid;place-items:center;margin-bottom:20px}
-        button:focus-visible,.field:focus-visible{outline:3px solid var(--link);outline-offset:2px}@media(prefers-reduced-motion:reduce){.switch i,.switch i::after{transition:none}}
-      `}</style>
-    </main></AppLayout></>;
+    </StepForm></AppLayout></>;
 }
 
 export const getStaticProps = async ({ locale }: { locale: string }) => ({ props: { ...(await serverSideTranslations(locale ?? 'en', ['common'])) } });
