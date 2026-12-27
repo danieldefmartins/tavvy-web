@@ -393,7 +393,7 @@ export default function LoginScreen() {
             flex-wrap: wrap;
           }
           
-          .forgot-link {
+          :global(.forgot-link) {
             font-size: 14px;
             font-weight: 600;
             text-decoration: none;
@@ -449,7 +449,7 @@ export default function LoginScreen() {
             font-size: 15px;
           }
           
-          .signup-prompt a {
+          .signup-prompt :global(a) {
             font-weight: 600;
             text-decoration: none;
           }
@@ -460,7 +460,7 @@ export default function LoginScreen() {
             font-size: 15px;
           }
           
-          .pro-login-prompt a {
+          .pro-login-prompt :global(a) {
             font-weight: 600;
             text-decoration: none;
           }

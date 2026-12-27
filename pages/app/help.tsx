@@ -356,7 +356,7 @@ export default function HelpScreen() {
             margin: 0;
           }
           
-          .docs-card {
+          :global(.docs-card) {
             display: flex;
             align-items: center;
             gap: ${spacing.md}px;
@@ -365,17 +365,17 @@ export default function HelpScreen() {
             text-decoration: none;
           }
           
-          .docs-card div {
+          :global(.docs-card) div {
             flex: 1;
           }
           
-          .docs-card h3 {
+          :global(.docs-card) h3 {
             font-size: 16px;
             font-weight: 600;
             margin: 0 0 2px;
           }
           
-          .docs-card p {
+          :global(.docs-card) p {
             font-size: 13px;
             margin: 0;
           }

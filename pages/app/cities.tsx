@@ -278,7 +278,7 @@ export default function CitiesBrowseScreen() {
 
           .featured-scroll::-webkit-scrollbar { display: none; }
 
-          .feature-card {
+          :global(.feature-card) {
             display: flex;
             flex-direction: column;
             flex: 0 0 90vw;
@@ -291,7 +291,7 @@ export default function CitiesBrowseScreen() {
             box-shadow: 0 10px 26px rgba(0,0,0,0.22);
             transition: transform 0.2s ease;
           }
-          .feature-card:hover { transform: translateY(-3px); }
+          :global(.feature-card):hover { transform: translateY(-3px); }
 
           .feature-card-media { position: relative; height: 190px; }
           .feature-card-img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -376,8 +376,8 @@ export default function CitiesBrowseScreen() {
 
           /* Row layout is inline (styled-jsx scoping is unreliable on this page);
              this only adds a hover nicety. */
-          .city-row { transition: transform 0.15s ease, box-shadow 0.15s ease; }
-          .city-row:hover {
+          :global(.city-row) { transition: transform 0.15s ease, box-shadow 0.15s ease; }
+          :global(.city-row):hover {
             transform: translateY(-2px);
             box-shadow: 0 8px 22px rgba(0,0,0,0.14) !important;
           }

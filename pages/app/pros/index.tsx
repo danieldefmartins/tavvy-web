@@ -426,7 +426,7 @@ export default function ProsScreen() {
               transition: transform 0.2s;
             }
 
-            .start-project-card:hover {
+            :global(.start-project-card):hover {
               transform: translateY(-2px);
             }
 
@@ -570,7 +570,7 @@ export default function ProsScreen() {
               transition: transform 0.2s;
             }
 
-            .tavvy-shield-card:hover {
+            :global(.tavvy-shield-card):hover {
               transform: translateY(-2px);
             }
 

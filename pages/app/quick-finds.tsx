@@ -157,7 +157,7 @@ export default function QuickFindsScreen() {
             }
           }
           
-          .category-card {
+          :global(.category-card) {
             display: flex;
             flex-direction: column;
             align-items: center;
@@ -168,7 +168,7 @@ export default function QuickFindsScreen() {
             transition: transform 0.2s;
           }
           
-          .category-card:hover {
+          :global(.category-card):hover {
             transform: scale(1.05);
           }
           
@@ -207,7 +207,7 @@ export default function QuickFindsScreen() {
             gap: ${spacing.sm}px;
           }
           
-          .popular-item {
+          :global(.popular-item) {
             display: flex;
             align-items: center;
             gap: ${spacing.sm}px;
@@ -244,7 +244,7 @@ export default function QuickFindsScreen() {
             margin: 0 0 ${spacing.lg}px;
           }
           
-          .nearby-button {
+          :global(.nearby-button) {
             display: inline-block;
             background: white;
             color: ${theme.primary};

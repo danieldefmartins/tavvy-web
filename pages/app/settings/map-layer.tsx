@@ -184,7 +184,7 @@ export default function MapLayerSettingsPage() {
               color: ${isDark ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.5)'};
             }
 
-            .check-icon {
+            :global(.check-icon) {
               color: #3b82f6;
               flex-shrink: 0;
             }

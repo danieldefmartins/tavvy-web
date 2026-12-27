@@ -402,7 +402,7 @@ export default function AboutUs() {
           gap: 32px;
         }
 
-        .nav-links a {
+        .nav-links :global(a) {
           color: rgba(255, 255, 255, 0.7);
           text-decoration: none;
           font-size: 0.9rem;
@@ -410,7 +410,7 @@ export default function AboutUs() {
           transition: color 0.3s;
         }
 
-        .nav-links a:hover {
+        .nav-links :global(a):hover {
           color: #ffffff;
         }
 
@@ -1070,7 +1070,7 @@ export default function AboutUs() {
           color: #064E3B;
         }
 
-        .btn-secondary {
+        :global(.btn-secondary) {
           display: inline-flex;
           align-items: center;
           background: transparent;
@@ -1084,7 +1084,7 @@ export default function AboutUs() {
           transition: border-color 0.2s, background 0.2s;
         }
 
-        .btn-secondary:hover {
+        :global(.btn-secondary):hover {
           border-color: rgba(255, 255, 255, 0.6);
           background: rgba(255, 255, 255, 0.1);
         }
@@ -1110,14 +1110,14 @@ export default function AboutUs() {
           flex-wrap: wrap;
         }
 
-        .footer-links a {
+        .footer-links :global(a) {
           color: rgba(255, 255, 255, 0.5);
           font-size: 0.9rem;
           text-decoration: none;
           transition: color 0.2s;
         }
 
-        .footer-links a:hover {
+        .footer-links :global(a):hover {
           color: #ffffff;
         }
 
@@ -1194,7 +1194,7 @@ export default function AboutUs() {
           }
 
           .btn-primary,
-          .btn-secondary {
+          :global(.btn-secondary) {
             width: 100%;
             max-width: 280px;
             justify-content: center;

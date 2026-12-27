@@ -1513,7 +1513,7 @@ export default function MapScreen() {
           box-shadow: 0 2px 12px rgba(0,122,255,0.2);
         }
 
-        .search-icon {
+        :global(.search-icon) {
           color: ${isDark ? '#888' : '#8A8A8A'};
         }
 

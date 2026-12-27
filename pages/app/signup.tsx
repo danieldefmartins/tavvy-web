@@ -373,7 +373,7 @@ export default function SignUpScreen() {
             line-height: 1.5;
           }
           
-          .terms-text a {
+          .terms-text :global(a) {
             text-decoration: none;
           }
           
@@ -383,7 +383,7 @@ export default function SignUpScreen() {
             font-size: 14px;
           }
           
-          .login-prompt a {
+          .login-prompt :global(a) {
             font-weight: 600;
             text-decoration: none;
           }

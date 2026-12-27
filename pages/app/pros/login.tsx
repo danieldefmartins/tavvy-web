@@ -417,7 +417,7 @@ export default function ProLoginScreen() {
             margin-top: ${spacing.sm}px;
           }
           
-          .forgot-link {
+          :global(.forgot-link) {
             font-size: 14px;
             font-weight: 600;
             text-decoration: none;
@@ -468,7 +468,7 @@ export default function ProLoginScreen() {
             font-size: 15px;
           }
           
-          .signup-prompt a {
+          .signup-prompt :global(a) {
             font-weight: 600;
             text-decoration: none;
           }

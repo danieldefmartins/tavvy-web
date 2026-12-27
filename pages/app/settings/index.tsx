@@ -423,7 +423,7 @@ export default function SettingsScreen() {
             color: ${theme.textSecondary};
           }
 
-          .chevron {
+          :global(.chevron) {
             color: ${theme.textSecondary};
           }
 

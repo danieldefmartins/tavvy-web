@@ -1266,7 +1266,7 @@ export default function HomeScreen() {
             margin: 0;
           }
 
-          .see-all {
+          :global(.see-all) {
             display: flex;
             align-items: center;
             gap: 4px;
@@ -1277,7 +1277,7 @@ export default function HomeScreen() {
             transition: opacity 0.2s;
           }
 
-          .see-all:hover {
+          :global(.see-all):hover {
             opacity: 0.8;
           }
 
