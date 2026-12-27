@@ -542,3 +542,14 @@ screens and needing an update: `ecard-creation-locale`, `ecard-free-offer`,
 No production card was written. The iPhone app does not have these changes yet.
 
 Follow-up the same day: deleting a card removed photos that a copy (or the original) still showed. The card is now deleted first, and only files no other card uses are removed. Covered by `ecard-delete-media.test.cjs`.
+
+Visits and messages (same day). Card visits were never counted: the two database functions the
+site called do not exist. `/api/ecard/visit` now counts them on the server (not the owner, not
+link previews or crawlers, one per device per half hour). Contact-form messages had no screen
+and could report success after a failed save; `/api/ecard/form` stores them, only the owner can
+read them, and a failure is shown to the sender. The visits page is one screen with visits,
+endorsements, chats, contact-form messages and (civic cards) questions. Removed: a chart with
+invented numbers, "clicks" that no column stores, and an upgrade banner for features that do
+not exist. Pasted outside forms now run in their own frame, never inside the page. The old
+separate preview page opens the editor. Per-link taps still need a database column.
+Tests: `ecard-visits-messages.test.cjs`, `ecard-delete-media.test.cjs`, `ecard-studio.e2e.cjs`.

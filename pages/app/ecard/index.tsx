@@ -97,10 +97,6 @@ export default function ECardHubScreen() {
     finally { setPublishing(false); }
   };
 
-  const handleViewCard = (card: CardData) => {
-    router.push(`/app/ecard/${card.id}/preview`, undefined, { locale });
-  };
-
   const handleDeleteCard = async () => {
     if (!deleteModalCard) return;
     setDeleting(true);
@@ -259,7 +255,7 @@ export default function ECardHubScreen() {
 
         {menuCard && <BottomSheet title={menuCard.full_name || copy('Untitled Card')} onClose={() => setMenuCard(null)} isDark={isDark}>
           <div className="hub-menu">{([
-            ['Preview', IoEyeOutline, () => handleViewCard(menuCard)],
+            ...(menuCard.is_published && menuCard.slug ? [['Open my card', IoEyeOutline, () => window.open(`/${menuCard.slug}`, '_blank', 'noopener')]] : []),
             ['Visits and messages', IoBarChartOutline, () => router.push(`/app/ecard/${menuCard.id}/stats`, undefined, { locale })],
             ['Make a copy', IoCopyOutline, () => handleDuplicateCard(menuCard)],
             ['Delete', IoTrashOutline, () => setDeleteModalCard(menuCard)],

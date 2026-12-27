@@ -97,13 +97,6 @@ export const getServerSideProps: GetServerSideProps<PageProps> = async (context)
       linksData = legacyLinksData || [];
     }
     
-    // Increment view count atomically (skip for preview mode)
-    if (context.query.preview !== '1') {
-      serverSupabase
-        .rpc('increment_card_view', { card_id: data.id })
-        .then(() => {});
-    }
-
     // Fetch endorsement data
     let endorsementCount = 0;
     let topEndorsementTags: { label: string; emoji: string; count: number }[] = [];

@@ -84,7 +84,6 @@ export default function CardStudioLayout() {
     catch (failure) { setActionError((failure as Error).message); }
     finally { publishingRef.current = false; setPublishing(false); }
   };
-  const fullPreview = async () => { if (isSaving || unavailable) return; if (isDirty && !await saveNow()) { setActionError('Save your changes before opening the separate full preview.'); return; } void router.push(`/app/ecard/${cardId}/preview`); };
   const status = saveError ? 'Could not save' : isSaving || isDirty ? 'Saving…' : 'Saved';
   const previewCard = { ...card, title: card.title_role ?? card.title };
   const shown: Partial<Record<EditPart, boolean>> = { menu: isMobileBiz, civic: isCivic, pro: isProfessional };
@@ -125,7 +124,7 @@ export default function CardStudioLayout() {
           {part === 'pro' && <AdvancedSection {...props}/>}
           {part === 'publish' && <div className="plain"><p className="publish-note">{published ? copy('Your card is live. Changes appear on it as soon as they save.') : copy('Only you can see this card until you publish it.')}</p>
             <div className="publish-actions">{published ? <button onClick={() => setDialog('share')}>{copy('Share & QR')}</button> : <button onClick={() => void publish()} disabled={publishing || isSaving || unavailable}>{copy('Publish')}</button>}
-              <button onClick={() => void fullPreview()} disabled={isSaving || publishing || unavailable}>{copy('Open full preview')}</button>
+              {published && card.slug && <button onClick={() => window.open(`/${card.slug}`, '_blank', 'noopener')}>{copy('Open my card')}</button>}
               {published && <button className="danger" onClick={() => void unpublish()} disabled={publishing || isSaving}>{copy('Take card offline')}</button>}</div></div>}
         </SectionFieldsOnly.Provider></fieldset>
       </section>

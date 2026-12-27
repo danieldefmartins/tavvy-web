@@ -492,20 +492,6 @@ export async function unpublishCard(cardId: string): Promise<boolean> {
 }
 
 /**
- * Increment view count
- */
-export async function incrementViewCount(cardId: string): Promise<void> {
-  await supabase.rpc('increment_card_view', { card_id: cardId });
-}
-
-/**
- * Increment tap/click count
- */
-export async function incrementTapCount(cardId: string): Promise<void> {
-  await supabase.rpc('increment_card_tap', { card_id: cardId });
-}
-
-/**
  * Upload any file to ecard-assets bucket
  */
 export async function uploadEcardFile(userId: string, file: File, folder: string = 'profile'): Promise<string | null> {

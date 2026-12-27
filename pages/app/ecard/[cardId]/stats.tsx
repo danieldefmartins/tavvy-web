@@ -1,187 +1,60 @@
-/**
- * eCard Stats Page — /app/ecard/[cardId]/stats
- * Analytics + Inbox, separated from the editor.
- */
-
-import React, { useState, useEffect } from 'react';
+/** Visits and messages for one card: /app/ecard/[cardId]/stats */
+import React, { useCallback, useEffect, useState } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
+import { IoChevronBack, IoCreateOutline, IoShareOutline } from 'react-icons/io5';
+import { serverSideTranslations } from 'next-i18next/serverSideTranslations';
 import { useThemeContext } from '../../../../contexts/ThemeContext';
 import { useAuth } from '../../../../contexts/AuthContext';
-import { useRoles } from '../../../../hooks/useRoles';
+import { useReleaseCopy } from '../../../../hooks/useReleaseCopy';
+import { supabase } from '../../../../lib/supabaseClient';
 import AppLayout from '../../../../components/AppLayout';
-import { getCardById, getCardLinks, CardData, LinkItem } from '../../../../lib/ecard';
-import StatsOverview from '../../../../components/ecard/analytics/StatsOverview';
-import LinkPerformance from '../../../../components/ecard/analytics/LinkPerformance';
-import ProBanner from '../../../../components/ecard/analytics/ProBanner';
+import CardMessages from '../../../../components/ecard/CardMessages';
+import ShareCardSheet from '../../../../components/ecard/ShareCardSheet';
 import GeoAnalyticsDashboard from '../../../../components/GeoAnalyticsDashboard';
-import ECardInbox from '../../../../components/ECardInbox';
-import { IoArrowBack, IoCreate, IoBarChart, IoMail } from 'react-icons/io5';
-import { useTranslation } from 'next-i18next';
-import { serverSideTranslations } from 'next-i18next/serverSideTranslations';
 
-const ACCENT = '#00C853';
-
-type StatsTab = 'analytics' | 'inbox';
-
+interface Card { id: string; full_name?: string; slug?: string; is_published?: boolean; view_count?: number; tap_count?: number; template_id?: string }
 export default function ECardStatsPage() {
-  const { t } = useTranslation();
-  const router = useRouter();
-  const { locale } = router;
-  const { cardId: routeCardId } = router.query;
-  const { isDark } = useThemeContext();
-  const { user, loading: authLoading } = useAuth();
-  const { isPro } = useRoles();
-
-  const [loading, setLoading] = useState(true);
-  const [cardData, setCardData] = useState<CardData | null>(null);
-  const [links, setLinks] = useState<LinkItem[]>([]);
-  const [activeTab, setActiveTab] = useState<StatsTab>('analytics');
-
-  const cardId = typeof routeCardId === 'string' ? routeCardId : null;
-
+  const router = useRouter(), { locale } = router, copy = useReleaseCopy();
+  const { isDark } = useThemeContext(), { user, loading: authLoading } = useAuth();
+  const [card, setCard] = useState<Card | null>(null), [state, setState] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading'), [sharing, setSharing] = useState(false);
+  const cardId = typeof router.query.cardId === 'string' ? router.query.cardId : '';
+  const load = useCallback(async () => {
+    if (!user || !cardId) return;
+    setState('loading');
+    const { data, error } = await supabase.from('digital_cards').select('id, full_name, slug, is_published, view_count, tap_count, template_id').eq('id', cardId).eq('user_id', user.id).maybeSingle();
+    setCard(data); setState(error ? 'error' : data ? 'ready' : 'missing');
+  }, [user?.id, cardId]);
   useEffect(() => {
-    if (!router.isReady || authLoading || !cardId) return;
-    if (!user) {
-      router.replace(`/app/login?redirect=${encodeURIComponent(router.asPath)}`);
-      return;
-    }
-
-    Promise.all([getCardById(cardId), getCardLinks(cardId)])
-      .then(([card, cardLinks]) => {
-        setCardData(card);
-        setLinks(cardLinks);
-      })
-      .catch(console.error)
-      .finally(() => setLoading(false));
-  }, [router.isReady, cardId, user, authLoading]);
-
-  const bg = isDark ? '#000' : '#FAFAFA';
-  const headerBg = isDark ? '#0A0A0A' : '#FFFFFF';
-  const textPrimary = isDark ? '#FFFFFF' : '#111111';
-  const textSecondary = isDark ? '#94A3B8' : '#6B7280';
-  const border = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)';
-
-  const isCivic = cardData?.template_id?.startsWith('civic-') || cardData?.template_id === 'politician-generic';
-
-  if (loading) {
-    return (
-      <>
-        <Head><title>Card Stats | TavvY</title></Head>
-        <AppLayout>
-          <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: bg }}>
-            <div style={{ width: 36, height: 36, border: `3px solid ${border}`, borderTopColor: ACCENT, borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
-            <style jsx>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-          </div>
-        </AppLayout>
-      </>
-    );
-  }
-
-  return (
-    <>
-      <Head>
-        <title>Card Stats | TavvY</title>
-      </Head>
-
-      <AppLayout hideTabBar>
-        <div style={{ minHeight: '100vh', backgroundColor: bg }}>
-          {/* Header */}
-          <header style={{
-            position: 'sticky', top: 0, zIndex: 100,
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-            padding: '12px 16px', paddingTop: 'max(12px, env(safe-area-inset-top))',
-            backgroundColor: headerBg,
-            borderBottom: `1px solid ${border}`,
-            backdropFilter: 'blur(12px)',
-          }}>
-            <button
-              onClick={() => router.push('/app/ecard', undefined, { locale })}
-              style={{ background: 'none', border: 'none', padding: 8, cursor: 'pointer', borderRadius: 8, display: 'flex' }}
-            >
-              <IoArrowBack size={22} color={textPrimary} />
-            </button>
-            <h1 style={{ fontSize: 16, fontWeight: 600, color: textPrimary, margin: 0 }}>
-              Card Stats
-            </h1>
-            {cardId && (
-              <button
-                onClick={() => router.push(`/app/ecard/${cardId}/edit`, undefined, { locale })}
-                style={{ background: 'none', border: 'none', padding: 8, cursor: 'pointer', borderRadius: 8, display: 'flex' }}
-              >
-                <IoCreate size={20} color={textSecondary} />
-              </button>
-            )}
-          </header>
-
-          {/* Tab Toggle */}
-          <div style={{
-            display: 'flex', gap: 0, margin: '16px 20px', borderRadius: 12, overflow: 'hidden',
-            border: `1px solid ${border}`, backgroundColor: isDark ? '#0A0A0A' : '#FFFFFF',
-          }}>
-            {(['analytics', 'inbox'] as StatsTab[]).map((tab) => (
-              <button
-                key={tab}
-                onClick={() => setActiveTab(tab)}
-                style={{
-                  flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-                  padding: '12px 16px', border: 'none', cursor: 'pointer',
-                  fontSize: 14, fontWeight: 600,
-                  backgroundColor: activeTab === tab ? ACCENT : 'transparent',
-                  color: activeTab === tab ? '#fff' : textSecondary,
-                  transition: 'all 0.2s',
-                }}
-              >
-                {tab === 'analytics' ? <IoBarChart size={16} /> : <IoMail size={16} />}
-                {tab === 'analytics' ? 'Analytics' : 'Inbox'}
-              </button>
-            ))}
-          </div>
-
-          {/* Content */}
-          <div style={{ padding: '0 20px', paddingBottom: 100 }}>
-            {activeTab === 'analytics' && (
-              <>
-                <StatsOverview
-                  viewCount={cardData?.view_count || 0}
-                  tapCount={cardData?.tap_count || 0}
-                  isDark={isDark}
-                />
-
-                {!isPro && <ProBanner isDark={isDark} />}
-
-                {/* Link Performance */}
-                <div style={{ marginTop: 4 }}>
-                  <h3 style={{ color: textPrimary, fontSize: 17, fontWeight: 600, marginBottom: 12 }}>
-                    Link Performance
-                  </h3>
-                  <LinkPerformance links={links} isDark={isDark} />
-                </div>
-
-                {/* Geo Analytics for civic cards */}
-                {isCivic && cardId && (
-                  <div style={{ marginTop: 24 }}>
-                    <h3 style={{ color: textPrimary, fontSize: 17, fontWeight: 600, marginBottom: 12 }}>
-                      Geo Intelligence
-                    </h3>
-                    <GeoAnalyticsDashboard cardId={cardId} isDark={isDark} />
-                  </div>
-                )}
-              </>
-            )}
-
-            {activeTab === 'inbox' && cardId && (
-              <ECardInbox cardId={cardId} isDark={isDark} />
-            )}
-          </div>
-        </div>
-      </AppLayout>
-    </>
-  );
+    if (!router.isReady || authLoading) return;
+    if (!user) { void router.replace(`/app/login?redirect=${encodeURIComponent(router.asPath)}`); return; }
+    void load();
+  }, [router.isReady, authLoading, user?.id, load]);
+  const civic = !!card?.template_id && (card.template_id.startsWith('civic-') || card.template_id === 'politician-generic');
+  const number = (value?: number) => new Intl.NumberFormat(locale).format(value || 0), visits = card?.view_count || 0;
+  return <><Head><title>{`${copy('Visits and messages')} | Tavvy`}</title></Head>
+    <AppLayout hideTabBar><main className={`stats ${isDark ? 'dark' : ''}`}>
+      <header><button type="button" className="round" aria-label={copy('Back')} onClick={() => void router.push('/app/ecard', undefined, { locale })}><IoChevronBack size={24} aria-hidden="true"/></button><h1>{card?.full_name || copy('Visits and messages')}</h1>
+        {card ? <button type="button" className="round" aria-label={copy('Edit your card')} onClick={() => void router.push(`/app/ecard/${card.id}/edit`, undefined, { locale })}><IoCreateOutline size={22} aria-hidden="true"/></button> : <span className="round" aria-hidden="true"/>}</header>
+      {state === 'loading' ? <p role="status" className="plain">{copy('Loading…')}</p>
+        : state !== 'ready' || !card ? <div role="alert" className="plain"><p>{copy(state === 'missing' ? 'This card is not in your account.' : 'Your card could not load. Check your connection and try again.')}</p><button type="button" className="share" onClick={() => state === 'missing' ? void router.push('/app/ecard', undefined, { locale }) : void load()}>{copy(state === 'missing' ? 'My eCards' : 'Try again')}</button></div>
+        : <><section className="numbers" aria-label={copy('Visits')}>
+            <p className="hero"><strong>{number(visits)}</strong><span>{copy(visits === 1 ? 'visit to your card' : 'visits to your card')}</span></p>
+            {!!card.tap_count && <p className="also"><strong>{number(card.tap_count)}</strong> {copy(card.tap_count === 1 ? 'endorsement' : 'endorsements')}</p>}
+            <p className="fine">{copy(card.is_published ? 'Your own visits are not counted.' : 'Only you can see this card until you publish it.')}</p>
+            <button type="button" className="share" onClick={() => card.is_published ? setSharing(true) : void router.push(`/app/ecard/${card.id}/edit`, undefined, { locale })}>{card.is_published && <IoShareOutline size={21} aria-hidden="true"/>}{copy(card.is_published ? 'Share your card' : 'Finish and publish')}</button>
+          </section>
+          <CardMessages cardId={card.id} isDark={isDark} civic={civic}/>
+          {civic && <details className="places"><summary>{copy('Where your support comes from')}</summary><GeoAnalyticsDashboard cardId={card.id} isDark={isDark}/></details>}</>}
+      {sharing && card && <ShareCardSheet card={card} isDark={isDark} onClose={() => setSharing(false)}/>}
+    </main></AppLayout>
+    <style jsx>{`
+      .stats{--bg:#f6f5f8;--panel:#fff;--text:#202124;--muted:#5f6673;box-sizing:border-box;min-height:100vh;padding:0 20px 60px;background:var(--bg);color:var(--text)}.dark{--bg:#121017;--panel:#1d1a26;--text:#f5f3f7;--muted:#b8b1c3}
+      .stats>:global(*){max-width:640px;margin-left:auto;margin-right:auto}
+      header{display:flex;align-items:center;gap:12px;padding:max(14px,env(safe-area-inset-top)) 0 14px}h1{flex:1;margin:0;overflow:hidden;text-align:center;text-overflow:ellipsis;white-space:nowrap;font-size:18px;letter-spacing:-.01em}:global([dir=rtl]) header .round:first-child :global(svg){transform:scaleX(-1)}.round{display:flex;align-items:center;justify-content:center;flex:none;width:46px;height:46px;border:0;border-radius:23px;background:var(--panel);color:inherit;cursor:pointer}span.round{background:none}
+      .numbers{margin-bottom:34px;padding:26px 22px 22px;border-radius:28px;background:var(--panel)}.numbers p{margin:0}.hero strong{display:block;font-size:68px;font-weight:300;line-height:1;letter-spacing:-.05em}.hero span{display:block;margin-top:10px;font-size:18px;font-weight:600}.numbers .also{margin-top:6px;font-size:16px;color:var(--muted)}.also strong{color:var(--text)}.numbers .fine{margin:8px 0 20px;color:var(--muted);font-size:15px;line-height:1.45}
+      .share{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:54px;border:0;border-radius:17px;background:#6c2496;color:#fff;font:inherit;font-size:17px;font-weight:650;cursor:pointer}.dark .share{background:#8d48b8}
+      .plain{padding:40px 0;text-align:center;font-size:17px;line-height:1.5;color:var(--muted)}.places{margin-top:30px}.places summary{min-height:44px;font-size:18px;font-weight:650;cursor:pointer}
+    `}</style></>;
 }
-
-export const getServerSideProps = async ({ locale }: { locale: string }) => ({
-  props: {
-    ...(await serverSideTranslations(locale ?? 'en', ['common'])),
-  },
-});
+export const getServerSideProps = async ({ locale }: { locale?: string }) => ({ props: { ...(await serverSideTranslations(locale ?? 'en', ['common'])) } });

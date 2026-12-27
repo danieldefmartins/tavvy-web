@@ -1,3 +1,4 @@
+import { useReleaseCopy } from '../../hooks/useReleaseCopy';
 import type { CardLink, FormField, FormBlockData, CardData, PageProps } from '../../lib/ecard/publicCardTypes';
 /**
  * Public Digital Card Viewer - Premium Design
@@ -16,7 +17,7 @@ import type { CardLink, FormField, FormBlockData, CardData, PageProps } from '..
 
 import React, { useState, useEffect } from 'react';
 import Head from 'next/head';
-import { createClient } from '@supabase/supabase-js';
+import { framePastedForm, safeEmbedUrl } from '../../lib/ecard/formEmbed';
 import { supabase } from '../../lib/supabaseClient';
 import { getTemplateByIdWithMigration, resolveTemplateId, TemplateLayout } from '../../config/eCardTemplates';
 import CivicCardSection from '../CivicCardSection';
@@ -160,6 +161,7 @@ const SIGNAL_KEY_MAP: Record<string, string> = {
 };
 
 export default function PublicCardView({ cardData: initialCardData, error: initialError, isPreview = false, previewOnly = false }: PageProps) {
+  const copy = useReleaseCopy();
   const { t } = useTranslation();
   const [storedCardData, setCardData] = useState<CardData | null>(initialCardData);
   const safety = usePublicCardSafety(initialCardData?.id, previewOnly, (initialCardData?.recentEndorsements || []).filter(note=>!!note.id) as any);
@@ -167,11 +169,10 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
   const cardData = !previewOnly && baseCardData ? {...baseCardData,recentEndorsements:safety.endorsements} : baseCardData;
   const [error] = useState<string | null>(initialError);
   const [showMore, setShowMore] = useState(false);
-  const [hasTapped, setHasTapped] = useState(false);
-  const [isAnimating, setIsAnimating] = useState(false);
   // Form state
   const [formData, setFormData] = useState<Record<string, string>>({});
   const [isSubmittingForm, setIsSubmittingForm] = useState(false);
+  const [formError, setFormError] = useState(false);
   const [formSubmitted, setFormSubmitted] = useState(false);
   const [showFormEmbed, setShowFormEmbed] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
@@ -457,64 +458,14 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
     });
   };
 
-  const handleTap = async () => {
-    if (previewOnly) return;
-    if (!cardData || hasTapped) return;
-    
-    // Trigger animation
-    setIsAnimating(true);
-    setTimeout(() => setIsAnimating(false), 600);
-    
-    // Optimistic update
-    setCardData(prev => prev ? { ...prev, tapCount: prev.tapCount + 1 } : null);
-    setHasTapped(true);
-    
-    // Save to localStorage to prevent multiple taps
-    try {
-      localStorage.setItem(`tavvy_tapped_${cardData.id}`, 'true');
-    } catch (e) {}
-    
-    // Update database
-    try {
-      const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-      const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
-      if (supabaseUrl && supabaseKey) {
-        const supabase = createClient(supabaseUrl, supabaseKey);
-        await supabase
-          .rpc('increment_card_tap', { card_id: cardData.id });
-      }
-    } catch (err) {
-      console.error('Error updating tap count:', err);
-    }
-  };
-
-  // Check if user has already tapped this card
+  // One visit per device per half hour. The server skips the owner and automated readers.
   React.useEffect(() => {
-    if (cardData) {
-      try {
-        const tapped = localStorage.getItem(`tavvy_tapped_${cardData.id}`);
-        if (tapped) setHasTapped(true);
-      } catch (e) {}
-    }
-  }, [cardData]);
-
-  const handleLinkClick = async (link: CardLink) => {
-    if (previewOnly) return;
-    // Track click (fire and forget)
-    try {
-      const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-      const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
-      if (supabaseUrl && supabaseKey) {
-        const supabase = createClient(supabaseUrl, supabaseKey);
-        await supabase
-          .from('digital_card_links')
-          .update({ clicks: (link.clicks || 0) + 1 })
-          .eq('id', link.id);
-      }
-    } catch (err) {
-      console.error('Error tracking click:', err);
-    }
-  };
+    const id = cardData?.id;
+    if (previewOnly || !id || /[?&](preview|app_preview)=1/.test(window.location.search)) return;
+    const key = `tavvy_visit_${id}`;
+    try { if (Date.now() - Number(localStorage.getItem(key) || 0) < 1800000) return; localStorage.setItem(key, String(Date.now())); } catch (e) {}
+    void supabase.auth.getSession().then(({ data: { session } }) => fetch('/api/ecard/visit', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) }, body: JSON.stringify({ cardId: id }) })).catch(() => undefined);
+  }, [cardData?.id, previewOnly]);
 
   // Form submission handler
   const handleFormSubmit = async (e: React.FormEvent) => {
@@ -530,10 +481,11 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
       .map(f => f.label);
     
     if (missingFields.length > 0) {
-      alert(`Please fill in: ${missingFields.join(', ')}`);
+      alert(`${copy('Please fill in')}: ${missingFields.join(', ')}`);
       return;
     }
 
+    setFormError(false);
     setIsSubmittingForm(true);
 
     try {
@@ -542,6 +494,9 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
       fields.forEach(field => {
         submitData[field.label.toLowerCase().replace(/\s+/g, '_')] = formData[field.id] || '';
       });
+      // Tavvy keeps the message first, so the owner can read it even if their own system is down.
+      const answers = Object.fromEntries(fields.map(field => [field.label, String(formData[field.id] || '')]));
+      const saved = await fetch('/api/ecard/form', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cardId: cardData.id, values: answers }) }).then(res => res.ok, () => false);
       submitData.source = 'tavvy_card';
       submitData.cardSlug = cardData.slug;
       submitData.cardOwnerName = cardData.fullName;
@@ -553,7 +508,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
         webhookUrl = cardData.formBlock.ghlWebhookUrl;
       }
 
-      if (webhookUrl) {
+      if (webhookUrl) try {
         const method = cardData.formBlock.webhookMethod || 'POST';
         
         if (method === 'POST') {
@@ -567,31 +522,12 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
           const params = new URLSearchParams(submitData as any).toString();
           await fetch(`${webhookUrl}?${params}`, { mode: 'no-cors' });
         }
-      }
-
-      // Also save to Supabase for tracking
-      try {
-        const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-        const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
-        if (supabaseUrl && supabaseKey) {
-          const supabase = createClient(supabaseUrl, supabaseKey);
-          await supabase
-            .from('form_submissions')
-            .insert({
-              card_id: cardData.id,
-              form_data: submitData,
-              submitted_at: new Date().toISOString(),
-            });
-        }
-      } catch (dbErr) {
-        console.error('Error saving form submission:', dbErr);
-      }
-
+      } catch (failure) { if (!saved) throw failure; }
+      if (!saved && !webhookUrl) throw new Error('The message was not saved.');
       setFormSubmitted(true);
     } catch (error) {
       console.error('Form submission error:', error);
-      // Still show success since we used no-cors mode
-      setFormSubmitted(true);
+      setFormError(true);
     } finally {
       setIsSubmittingForm(false);
     }
@@ -3218,9 +3154,9 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                       <polyline points="20 6 9 17 4 12"/>
                     </svg>
                   </div>
-                  <h4 style={styles.formSuccessTitle}>Thank You!</h4>
+                  <h4 style={styles.formSuccessTitle}>{copy('Thank you!')}</h4>
                   <p style={styles.formSuccessMessage}>
-                    {cardData.formBlock.successMessage || "We'll be in touch soon."}
+                    {cardData.formBlock.successMessage || copy("We'll be in touch soon.")}
                   </p>
                   <button
                     style={styles.formResetButton}
@@ -3229,13 +3165,13 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                       setFormData({});
                     }}
                   >
-                    Submit Another
+                    {copy('Send another message')}
                   </button>
                 </div>
               ) : (
                 <>
                   {/* External form embed button (Typeform, JotForm, Google Forms, Calendly) */}
-                  {['typeform', 'jotform', 'googleforms', 'calendly'].includes(cardData.formBlock.formType) && cardData.formBlock.embedUrl ? (
+                  {['typeform', 'jotform', 'googleforms', 'calendly'].includes(cardData.formBlock.formType) && safeEmbedUrl(cardData.formBlock.embedUrl) ? (
                     <>
                       {showFormEmbed && !previewOnly ? (
                         <div style={styles.formEmbedContainer}>
@@ -3249,7 +3185,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                             </svg>
                           </button>
                           <iframe
-                            src={cardData.formBlock.embedUrl}
+                            src={safeEmbedUrl(cardData.formBlock.embedUrl)}
                             style={styles.formEmbed}
                             title="Form"
                             frameBorder="0"
@@ -3268,7 +3204,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                             )}
                           </svg>
                           <span>
-                            {cardData.formBlock.formType === 'calendly' ? 'Book Appointment' : cardData.formBlock.buttonText || 'Open Form'}
+                            {cardData.formBlock.formType === 'calendly' ? copy('Book a time') : cardData.formBlock.buttonText || copy('Open form')}
                           </span>
                         </button>
                       )}
@@ -3287,10 +3223,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                               <line x1="6" y1="6" x2="18" y2="18"/>
                             </svg>
                           </button>
-                          <div
-                            style={styles.formEmbed}
-                            dangerouslySetInnerHTML={{ __html: cardData.formBlock.ghlEmbedCode }}
-                          />
+                          {(() => { const frame = framePastedForm(cardData.formBlock?.ghlEmbedCode); return frame && <iframe {...frame} style={styles.formEmbed} title={copy('Form')} frameBorder="0" sandbox={frame.srcDoc ? 'allow-scripts allow-forms allow-popups' : undefined} referrerPolicy="strict-origin-when-cross-origin" />; })()}
                         </div>
                       ) : (
                         <button
@@ -3303,7 +3236,7 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                             <line x1="16" y1="13" x2="8" y2="13"/>
                             <line x1="16" y1="17" x2="8" y2="17"/>
                           </svg>
-                          <span>{cardData.formBlock.buttonText || 'Open Form'}</span>
+                          <span>{cardData.formBlock.buttonText || copy('Open form')}</span>
                         </button>
                       )}
                     </>
@@ -3335,20 +3268,21 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                           )}
                         </div>
                       ))}
+                      {formError && <p role="alert" style={{ margin: 0, fontSize: 15, lineHeight: 1.45 }}>{copy('Your message was not sent. It is still here, so please try again.')}</p>}
                       <button
                         type="submit"
                         style={styles.formSubmitButton}
                         disabled={isSubmittingForm}
                       >
                         {isSubmittingForm ? (
-                          <span>Sending...</span>
+                          <span>{copy('Sending…')}</span>
                         ) : (
                           <>
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2">
                               <line x1="22" y1="2" x2="11" y2="13"/>
                               <polygon points="22 2 15 22 11 13 2 9 22 2"/>
                             </svg>
-                            <span>{cardData.formBlock.buttonText || 'Send Message'}</span>
+                            <span>{cardData.formBlock.buttonText || copy('Send message')}</span>
                           </>
                         )}
                       </button>
@@ -3504,7 +3438,6 @@ export default function PublicCardView({ cardData: initialCardData, error: initi
                     rel="noopener noreferrer"
                     className="link-btn"
                     style={{ ...linkRowStyle, animationDelay: `${index * 0.05}s` }}
-                    onClick={() => handleLinkClick(link)}
                   >
                     <div style={{ ...styles.linkIconContainer, ...linkIconTint }}>{shown.emoji ? <span style={{ fontSize: 19, lineHeight: 1 }} aria-hidden="true">{shown.emoji}</span> : <CardIcon name={shown.icon} />}</div>
                     <span style={{ ...styles.linkButtonText, color: linkTextColor }}>{shown.title}</span>
