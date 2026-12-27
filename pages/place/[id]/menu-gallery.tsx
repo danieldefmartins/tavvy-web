@@ -1,3 +1,6 @@
+import { dishPicture } from '../../../lib/dishIllustration';
+import { loadDishListMenu } from '../../../lib/dishListMenu';
+import MenuViewSwitch from '../../../components/MenuViewSwitch';
 import { menuAppearance, readDemoMenuAppearance } from '../../../lib/menuAppearance';
 import { isDemoRestaurant, demoMenu, demoCategories, demoItems, readDemoCategories, recordDemoEvent, DEMO_HOME, DEMO_ORDER, DEMO_ORDER_KEY, DEMO_GUIDE } from '../../../lib/demoRestaurant';
 /**
@@ -104,6 +107,15 @@ const DIETARY_LABELS: Record<string, { icon: string; label: string }> = {
   'spicy-3': { icon: '🌶️🌶️🌶️', label: 'Hot' },
 };
 
+/** The restaurant's own photo, or a marked illustration. A photo that no longer loads becomes an illustration too. */
+function DishImage({ item, className, label }: { item: MenuItem; className?: string; label?: boolean }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [item.image_url]);
+  const picture = dishPicture(failed ? { ...item, image_url: null } : item);
+  return <><img src={picture.url} alt={picture.illustration ? '' : item.name} className={className} loading="lazy" onError={() => setFailed(true)} />
+    {label && picture.illustration && <span className="gallery-illustration-tag">Illustration</span>}</>;
+}
+
 export default function MenuGalleryPage() {
   const { t } = useTranslation();
   const router = useRouter();
@@ -187,8 +199,10 @@ export default function MenuGalleryPage() {
       if (menuError) throw menuError;
 
       if (!menuData) {
-        setNoMenu(true);
-        setLoading(false);
+        const dishList = await loadDishListMenu(supabase, placeId);
+        if (version !== loadVersion.current) return;
+        if (!dishList) { setNoMenu(true); return; }
+        setMenu(dishList.menu as unknown as Menu); setCategories(dishList.categories as unknown as MenuCategory[]); setAllItems(dishList.items as unknown as MenuItem[]);
         return;
       }
 
@@ -437,9 +451,7 @@ export default function MenuGalleryPage() {
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
               </button>
               <span className="gallery-position" aria-live="polite">{filteredItems.length ? `${activeIndex + 1} / ${total}` : '0 dishes'}</span>
-              <Link href={`/place/${id}/menu?view=list`} className="gallery-icon-btn" aria-label="Text menu" title="Text menu">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
-              </Link>
+              {menuAppearance(menu).textEnabled ? <MenuViewSwitch placeId={String(id)} current="photos" dark /> : <span className="gallery-top-spacer" aria-hidden="true" />}
             </div>
 
             <div className="gallery-filter-row">
@@ -487,7 +499,7 @@ export default function MenuGalleryPage() {
                       <div className="gallery-cover-thumbs">
                         {filteredItems.slice(0, 4).map(item => (
                           <div key={item.id} className="gallery-cover-thumb">
-                            {item.image_url ? <img src={item.image_url} alt={item.name} /> : <div className="gallery-thumb-placeholder" />}
+                            <DishImage item={item} />
                           </div>
                         ))}
                       </div>
@@ -500,6 +512,7 @@ export default function MenuGalleryPage() {
                         {menu.seasonal_special_enabled && menu.seasonal_special_text && <span className="gallery-cover-pill pill-seasonal">🌿 {menu.seasonal_special_text}</span>}
                       </div>
 
+                      {filteredItems.slice(0, 4).some(item => dishPicture(item).illustration) && <p className="gallery-illustration">Pictures marked “Illustration” are not the restaurant’s own dishes.</p>}
                       <p className="gallery-cover-swipe">Swipe to start →</p>
                     </div>
                   </div>
@@ -509,11 +522,10 @@ export default function MenuGalleryPage() {
               {/* One full-screen page per dish: the photo fills the screen, the details sit over its lower part. */}
               {filteredItems.map(item => {
                 const priceStr = formatPrice(item.price, item.price_label);
-                const imageUrl = item.image_url || menu?.cover_image_url || null;
                 const matchesFilter = itemMatchesFilters(item);
                 return (
                   <div key={item.id} className={`gallery-card ${!matchesFilter ? 'gallery-card-filtered' : ''}`} tabIndex={0} aria-label={item.name}>
-                    {imageUrl ? <img src={imageUrl} alt={item.name} className="gallery-card-bg" /> : <div className="gallery-card-bg gallery-card-placeholder"><span>{item.category_name}</span></div>}
+                    <DishImage item={item} className="gallery-card-bg" label />
                     <div className="gallery-card-shade" />
                     <div className="gallery-card-body">
                       <div className="gallery-card-spacer" aria-hidden="true" />
@@ -672,6 +684,9 @@ const galleryStyles = `
   .gallery-cover-thumbs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 22px; width: 164px; }
   .gallery-cover-thumb { width: 79px; height: 79px; border-radius: 12px; overflow: hidden; border: 2px solid rgba(255,255,255,.25); }
   .gallery-cover-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .gallery-illustration-tag { position: absolute; z-index: 2; left: 16px; top: calc(env(safe-area-inset-top) + 124px); padding: 5px 10px; border-radius: 8px; background: rgba(0,0,0,.62); color: #fff; font-size: 12px; }
+  .gallery-illustration { margin: 14px 0 0; font-size: 13px; line-height: 1.45; color: rgba(255,255,255,.78); }
+  .gallery-top-spacer { width: 44px; }
   .gallery-thumb-placeholder { width: 100%; height: 100%; background: rgba(255,255,255,.08); }
   .gallery-cover-pills { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 26px; max-width: 340px; }
   .gallery-cover-pill { padding: 8px 12px; border-radius: 20px; font-size: 14px; line-height: 1.4; max-width: 100%; overflow-wrap: anywhere; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.16); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }

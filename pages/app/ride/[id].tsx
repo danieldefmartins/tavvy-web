@@ -9,6 +9,8 @@ import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { useThemeContext } from '../../../contexts/ThemeContext';
 import AppLayout from '../../../components/AppLayout';
+import RideReviews from '../../../components/RideReviews';
+import { useAuth } from '../../../contexts/AuthContext';
 import { supabase } from '../../../lib/supabaseClient';
 import { spacing, borderRadius } from '../../../constants/Colors';
 import { 
@@ -36,6 +38,7 @@ const THRILL_LABELS: Record<string, { label: string; color: string }> = {
 };
 
 interface RideData {
+  subcategory?: string;
   id: string;
   name: string;
   parkName: string;
@@ -223,11 +226,10 @@ export default function RideDetailsScreen() {
   const { locale } = router;
   const { id, name, park } = router.query;
   const { theme, isDark } = useThemeContext();
+  const { user } = useAuth();
   
   const [ride, setRide] = useState<RideData | null>(null);
-  const [signals, setSignals] = useState<SignalsByCategory>({ best_for: [], vibe: [], heads_up: [] });
   const [loading, setLoading] = useState(true);
-  const [expandedSection, setExpandedSection] = useState<string | null>(null);
   const [selectedImage, setSelectedImage] = useState(0);
 
   useEffect(() => {
@@ -265,6 +267,7 @@ export default function RideDetailsScreen() {
         
         rideData = {
           id: placeData.id,
+          subcategory: placeData.tavvy_subcategory || undefined,
           name: placeData.name?.toUpperCase() || 'RIDE',
           parkName: placeData.park_name || (park as string) || placeData.city || 'Theme Park',
           description: placeData.description || `Experience ${placeData.name}, a ${rideType.toLowerCase()} at ${placeData.park_name || placeData.city || 'this theme park'}.`,
@@ -304,36 +307,6 @@ export default function RideDetailsScreen() {
       }
 
       setRide(rideData);
-
-      // Fetch signals
-      try {
-        const { data: signalData, error: signalError } = await supabase
-          .from('signal_aggregates')
-          .select('signal_id, tap_total, review_items(label, signal_type)')
-          .eq('place_id', id)
-          .gt('tap_total', 0)
-          .order('tap_total', { ascending: false })
-          .limit(12);
-
-        if (signalData && !signalError) {
-          const grouped: SignalsByCategory = { best_for: [], vibe: [], heads_up: [] };
-          signalData.forEach((s: any) => {
-            const category = s.review_items?.signal_type as 'best_for' | 'vibe' | 'heads_up';
-            if (category && grouped[category]) {
-              grouped[category].push({
-                id: s.signal_id,
-                label: s.review_items?.label || 'Signal',
-                tap_total: s.tap_total,
-                category,
-              });
-            }
-          });
-          setSignals(grouped);
-        }
-      } catch (signalError) {
-        console.log('No signals found for ride');
-      }
-
     } catch (error) {
       console.error('Error loading ride data:', error);
     } finally {
@@ -341,13 +314,10 @@ export default function RideDetailsScreen() {
     }
   };
 
-  const toggleSection = (section: string) => {
-    setExpandedSection(expandedSection === section ? null : section);
-  };
-
   const handleAddReview = () => {
     if (!ride) return;
-    router.push(`/app/review/add?placeId=${ride.id}&placeName=${encodeURIComponent(ride.name)}&category=attraction`);
+    const query = new URLSearchParams({ placeId: ride.id, placeName: ride.name, primaryCategory: 'attraction', ...(ride.subcategory ? { subcategory: ride.subcategory } : {}) });
+    router.push(user ? `/app/add-review?${query}` : `/app/login?redirect=${encodeURIComponent(`/app/add-review?${query}`)}`);
   };
 
   const handleBack = () => {
@@ -555,139 +525,7 @@ export default function RideDetailsScreen() {
             <p style={{ color: secondaryTextColor }}>{ride.description}</p>
           </div>
 
-          {/* Signals Section */}
-          <div className="signals-section">
-            <h2 style={{ color: textColor }}>What People Say</h2>
-            
-            {/* The Good */}
-            <div className="signal-category">
-              <button 
-                className="category-header"
-                onClick={() => toggleSection('best_for')}
-                style={{ backgroundColor: surfaceColor }}
-              >
-                <div className="category-info">
-                  <div className="category-dot" style={{ backgroundColor: CATEGORY_COLORS.best_for }} />
-                  <span style={{ color: textColor }}>The Good</span>
-                  <span className="signal-count" style={{ color: secondaryTextColor }}>
-                    ({signals.best_for.length})
-                  </span>
-                </div>
-                {expandedSection === 'best_for' ? (
-                  <IoChevronUp size={20} color={secondaryTextColor} />
-                ) : (
-                  <IoChevronDown size={20} color={secondaryTextColor} />
-                )}
-              </button>
-              {expandedSection === 'best_for' && (
-                <div className="signal-list">
-                  {signals.best_for.length > 0 ? (
-                    signals.best_for.map((signal) => (
-                      <div 
-                        key={signal.id}
-                        className="signal-item"
-                        style={{ backgroundColor: CATEGORY_COLORS.best_for }}
-                      >
-                        <IoThumbsUp size={16} color="#fff" />
-                        <span>{signal.label}</span>
-                        <span className="tap-count">×{signal.tap_total}</span>
-                      </div>
-                    ))
-                  ) : (
-                    <p className="no-signals" style={{ color: secondaryTextColor }}>
-                      No signals yet. Be the first to share!
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* The Vibe */}
-            <div className="signal-category">
-              <button 
-                className="category-header"
-                onClick={() => toggleSection('vibe')}
-                style={{ backgroundColor: surfaceColor }}
-              >
-                <div className="category-info">
-                  <div className="category-dot" style={{ backgroundColor: CATEGORY_COLORS.vibe }} />
-                  <span style={{ color: textColor }}>The Vibe</span>
-                  <span className="signal-count" style={{ color: secondaryTextColor }}>
-                    ({signals.vibe.length})
-                  </span>
-                </div>
-                {expandedSection === 'vibe' ? (
-                  <IoChevronUp size={20} color={secondaryTextColor} />
-                ) : (
-                  <IoChevronDown size={20} color={secondaryTextColor} />
-                )}
-              </button>
-              {expandedSection === 'vibe' && (
-                <div className="signal-list">
-                  {signals.vibe.length > 0 ? (
-                    signals.vibe.map((signal) => (
-                      <div 
-                        key={signal.id}
-                        className="signal-item"
-                        style={{ backgroundColor: CATEGORY_COLORS.vibe }}
-                      >
-                        <IoSparkles size={16} color="#fff" />
-                        <span>{signal.label}</span>
-                        <span className="tap-count">×{signal.tap_total}</span>
-                      </div>
-                    ))
-                  ) : (
-                    <p className="no-signals" style={{ color: secondaryTextColor }}>
-                      No signals yet. Be the first to share!
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Heads Up */}
-            <div className="signal-category">
-              <button 
-                className="category-header"
-                onClick={() => toggleSection('heads_up')}
-                style={{ backgroundColor: surfaceColor }}
-              >
-                <div className="category-info">
-                  <div className="category-dot" style={{ backgroundColor: CATEGORY_COLORS.heads_up }} />
-                  <span style={{ color: textColor }}>Heads Up</span>
-                  <span className="signal-count" style={{ color: secondaryTextColor }}>
-                    ({signals.heads_up.length})
-                  </span>
-                </div>
-                {expandedSection === 'heads_up' ? (
-                  <IoChevronUp size={20} color={secondaryTextColor} />
-                ) : (
-                  <IoChevronDown size={20} color={secondaryTextColor} />
-                )}
-              </button>
-              {expandedSection === 'heads_up' && (
-                <div className="signal-list">
-                  {signals.heads_up.length > 0 ? (
-                    signals.heads_up.map((signal) => (
-                      <div 
-                        key={signal.id}
-                        className="signal-item"
-                        style={{ backgroundColor: CATEGORY_COLORS.heads_up }}
-                      >
-                        <IoAlertCircle size={16} color="#fff" />
-                        <span>{signal.label}</span>
-                        <span className="tap-count">×{signal.tap_total}</span>
-                      </div>
-                    ))
-                  ) : (
-                    <p className="no-signals" style={{ color: secondaryTextColor }}>
-                      No signals yet. Be the first to share!
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
+          <div style={{ padding: '0 20px 24px' }}><RideReviews id={ride.id} subcategory={ride.subcategory} /></div>
 
           {/* Add Review FAB */}
           <button className="fab" onClick={handleAddReview}>

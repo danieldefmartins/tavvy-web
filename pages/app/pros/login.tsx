@@ -18,7 +18,7 @@ import { serverSideTranslations } from 'next-i18next/serverSideTranslations';
 
 export default function ProLoginScreen() {
   const { t } = useTranslation();
-  const { theme } = useThemeContext();
+  const { theme, isDark } = useThemeContext();
   const { signIn } = useProAuth();
   const router = useRouter();
   const { locale } = router;
@@ -86,7 +86,7 @@ export default function ProLoginScreen() {
           {/* Logo - Tavvy horizontal logo */}
           <div className="logo-container">
             <img 
-              src="/brand/logo-horizontal.png" 
+              src={isDark ? '/tavvy-logo-white.png' : '/tavvy-logo-dark.png'} 
               alt="TavvY" 
               className="logo"
             />

@@ -26,6 +26,7 @@ import {
   IoRocket, IoThumbsUp, IoSparkles, IoAlertCircle,
   IoFlame, IoTime, IoLocation, IoTrainOutline
 } from 'react-icons/io5';
+import { orderRides, pickFeaturedRide, RIDE_ILLUSTRATION, RIDE_TYPES } from '../../lib/rides';
 import ToolHeader from '../../components/ToolHeader';
 import { useTranslation } from 'next-i18next';
 import { serverSideTranslations } from 'next-i18next/serverSideTranslations';
@@ -64,7 +65,6 @@ interface Ride {
   cover_image_url?: string;
   photos?: string[];
   thrill_level?: 'mild' | 'moderate' | 'thrilling' | 'extreme';
-  is_must_ride?: boolean;
   is_featured?: boolean;
   city?: string;
   region?: string;
@@ -100,9 +100,6 @@ const THRILL_LABELS: Record<string, { label: string; color: string }> = {
   extreme: { label: 'Extreme', color: '#EF4444' },
 };
 
-// Placeholder image
-const PLACEHOLDER_IMAGE = 'https://images.unsplash.com/photo-1536098561742-ca998e48cbcc?w=800';
-
 // Helper function to determine thrill level from subcategory
 const getThrillLevelFromSubcategory = (subcategory: string | undefined): 'mild' | 'moderate' | 'thrilling' | 'extreme' => {
   if (!subcategory) return 'moderate';
@@ -112,19 +109,6 @@ const getThrillLevelFromSubcategory = (subcategory: string | undefined): 'mild' 
   if (lower === 'dark_rides' || lower === 'interactive') return 'moderate';
   if (lower === 'family_rides' || lower === 'shows' || lower === 'characters' || lower === 'explore' || lower === 'animals') return 'mild';
   return 'moderate';
-};
-
-// Get fallback image based on subcategory
-const getCategoryFallbackImage = (subcategory: string | undefined): string => {
-  if (!subcategory) return PLACEHOLDER_IMAGE;
-  const lower = subcategory.toLowerCase();
-  
-  if (lower === 'thrill_rides') return 'https://images.unsplash.com/photo-1560713781-d00f6c18f388?w=800';
-  if (lower === 'water_rides') return 'https://images.unsplash.com/photo-1582653291997-079a1c04e5a1?w=800';
-  if (lower === 'dark_rides') return 'https://images.unsplash.com/photo-1536098561742-ca998e48cbcc?w=800';
-  if (lower === 'animals') return 'https://images.unsplash.com/photo-1474511320723-9a56873571b7?w=800';
-  if (lower === 'shows') return 'https://images.unsplash.com/photo-1507676184212-d03ab07a01bf?w=800';
-  return PLACEHOLDER_IMAGE;
 };
 
 export default function RidesScreen() {
@@ -169,8 +153,9 @@ export default function RidesScreen() {
         .from('places')
         .select('id, name, tavvy_category, tavvy_subcategory, city, region, cover_image_url, photos, description, short_description, min_height_inches, duration_minutes, thrill_level, gets_wet, single_rider, child_swap, lightning_lane, indoor_outdoor, park_name')
         .eq('tavvy_category', 'attraction')
+        .in('tavvy_subcategory', RIDE_TYPES)
         .order('name', { ascending: true })
-        .limit(100);
+        .limit(1000);
 
       // Apply filter based on subcategory (direct match with new categories)
       if (filterBy !== 'all') {
@@ -180,7 +165,7 @@ export default function RidesScreen() {
           .eq('tavvy_category', 'attraction')
           .eq('tavvy_subcategory', filterBy)
           .order('name', { ascending: true })
-          .limit(100);
+          .limit(1000);
       }
 
       const { data, error: queryError } = await query;
@@ -211,7 +196,6 @@ export default function RidesScreen() {
           lightning_lane: place.lightning_lane,
           indoor_outdoor: place.indoor_outdoor,
           thrill_level: place.thrill_level || getThrillLevelFromSubcategory(place.tavvy_subcategory),
-          is_must_ride: place.tavvy_subcategory === 'thrill_rides',
           is_featured: false,
         }));
         setRides(mappedRides);
@@ -260,6 +244,7 @@ export default function RidesScreen() {
             .select('id, name, tavvy_category, tavvy_subcategory, city, region, cover_image_url, photos, description, short_description, min_height_inches, duration_minutes, thrill_level, gets_wet, single_rider, child_swap, lightning_lane, indoor_outdoor, park_name')
             .in('id', placeIds)
             .eq('tavvy_category', 'attraction')
+            .in('tavvy_subcategory', RIDE_TYPES)
             .order('name', { ascending: true });
 
           if (placesData) {
@@ -284,7 +269,6 @@ export default function RidesScreen() {
               lightning_lane: place.lightning_lane,
               indoor_outdoor: place.indoor_outdoor,
               thrill_level: place.thrill_level || getThrillLevelFromSubcategory(place.tavvy_subcategory),
-              is_must_ride: place.tavvy_subcategory === 'thrill_rides',
               is_featured: false,
             }));
             setRides(mappedRides);
@@ -300,6 +284,7 @@ export default function RidesScreen() {
         .from('places')
         .select('id, name, tavvy_category, tavvy_subcategory, city, region, cover_image_url, photos, description, short_description, min_height_inches, duration_minutes, thrill_level, gets_wet, single_rider, child_swap, lightning_lane, indoor_outdoor, park_name')
         .eq('tavvy_category', 'attraction')
+        .in('tavvy_subcategory', RIDE_TYPES)
         .ilike('name', `%${query}%`)
         .order('name', { ascending: true })
         .limit(100);
@@ -328,7 +313,6 @@ export default function RidesScreen() {
           lightning_lane: place.lightning_lane,
           indoor_outdoor: place.indoor_outdoor,
           thrill_level: place.thrill_level || getThrillLevelFromSubcategory(place.tavvy_subcategory),
-          is_must_ride: place.tavvy_subcategory === 'thrill_rides',
           is_featured: false,
         }));
         setRides(mappedRides);
@@ -370,8 +354,8 @@ export default function RidesScreen() {
     return (r.subcategory || '').toLowerCase() === filterBy;
   });
 
-  const featuredRide = filteredRides.find(r => r.is_must_ride || r.is_featured) || filteredRides[0];
-  const popularRides = filteredRides.filter(r => r.id !== featuredRide?.id).slice(0, 20);
+  const featuredRide = pickFeaturedRide(filteredRides);
+  const popularRides = orderRides(filteredRides.filter(r => r.id !== featuredRide?.id));
 
   // Format subcategory for display
   const formatSubcategory = (subcategory: string | undefined): string => {
@@ -568,7 +552,8 @@ export default function RidesScreen() {
                     }}
                   >
                     <img 
-                      src={featuredRide.cover_image_url || getCategoryFallbackImage(featuredRide.subcategory)}
+                      src={featuredRide.cover_image_url || RIDE_ILLUSTRATION}
+                      loading="lazy"
                       alt={featuredRide.name}
                       style={{
                         width: '100%',
@@ -576,7 +561,7 @@ export default function RidesScreen() {
                         objectFit: 'cover'
                       }}
                       onError={(e) => {
-                        (e.target as HTMLImageElement).src = getCategoryFallbackImage(featuredRide.subcategory);
+                        const image = e.target as HTMLImageElement; if (image.src !== RIDE_ILLUSTRATION) image.src = RIDE_ILLUSTRATION;
                       }}
                     />
                     <div style={{
@@ -588,18 +573,6 @@ export default function RidesScreen() {
                       background: 'linear-gradient(transparent, rgba(0,0,0,0.8))'
                     }}>
                       <div style={{ display: 'flex', gap: '8px', marginBottom: '8px' }}>
-                        {featuredRide.is_must_ride && (
-                          <span style={{
-                            backgroundColor: COLORS.mustRide,
-                            color: '#FFFFFF',
-                            padding: '4px 8px',
-                            borderRadius: '4px',
-                            fontSize: '10px',
-                            fontWeight: '600'
-                          }}>
-                            MUST RIDE
-                          </span>
-                        )}
                         {featuredRide.thrill_level && THRILL_LABELS[featuredRide.thrill_level] && (
                           <span style={{
                             backgroundColor: THRILL_LABELS[featuredRide.thrill_level].color,
@@ -670,7 +643,8 @@ export default function RidesScreen() {
                     >
                       <div style={{ position: 'relative', height: '100px' }}>
                         <img 
-                          src={ride.cover_image_url || getCategoryFallbackImage(ride.subcategory)}
+                          src={ride.cover_image_url || RIDE_ILLUSTRATION}
+                      loading="lazy"
                           alt={ride.name}
                           style={{
                             width: '100%',
@@ -678,9 +652,10 @@ export default function RidesScreen() {
                             objectFit: 'cover'
                           }}
                           onError={(e) => {
-                            (e.target as HTMLImageElement).src = getCategoryFallbackImage(ride.subcategory);
+                            const image = e.target as HTMLImageElement; if (image.src !== RIDE_ILLUSTRATION) image.src = RIDE_ILLUSTRATION;
                           }}
                         />
+                        {!ride.cover_image_url && <span style={{ position: 'absolute', left: '8px', top: '8px', padding: '3px 7px', borderRadius: '6px', background: 'rgba(0,0,0,.62)', color: '#fff', fontSize: '11px' }}>Illustration</span>}
                         {ride.thrill_level && THRILL_LABELS[ride.thrill_level] && (
                           <span style={{
                             position: 'absolute',

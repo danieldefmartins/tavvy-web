@@ -28,7 +28,7 @@ fs.mkdirSync(out, { recursive: true });
   // Individual reviews live on the Reviews tab (Overview keeps only the bars).
   await click('Reviews'); assert.match(await text(), /\nYou\n/);
   await page.reload({waitUntil:'networkidle2'}); await click('Reviews'); assert.match(await text(), /\nYou\n/);
-  await visit('/place/demo-trattoria/menu?view=list'); await click('See Full Menu');
+  await visit('/place/demo-trattoria/menu?view=list');
   assert.equal(await page.$$eval('.menu-item',els=>els.length),16);
   await click('Filters');
   await page.evaluate(()=>[...document.querySelectorAll('button')].find(e=>e.textContent.includes('Vegan')).click());
@@ -45,7 +45,7 @@ fs.mkdirSync(out, { recursive: true });
   await click('Save demo menu');
   assert.match(await text(), /Demo menu updated/);
   await click('Publish demo story'); assert.match(await text(), /demo story is published/);
-  await visit('/place/demo-trattoria/menu?view=list'); await click('See Full Menu'); assert.match(await page.$eval('#menu-item-demo-rigatoni',el=>el.innerText),/29.00/);
+  await visit('/place/demo-trattoria/menu?view=list'); assert.match(await page.$eval('#menu-item-demo-rigatoni',el=>el.innerText),/29.00/);
   await visit('/app/demo/restaurant?tab=media'); assert.match(await text(),/Fresh pasta, made here every morning/);
   await page.evaluate(()=>document.querySelector('.media-scroll video').closest('button').click());
   await page.waitForFunction(()=>document.querySelector('.media-modal video')?.readyState>=2);
@@ -81,7 +81,7 @@ fs.mkdirSync(out, { recursive: true });
   await visit('/app/demo/restaurant-showcase'); assert.match(await text(), /Sauce on the side/);
   assert.equal(await page.$$eval('.feature>img', els=>els.every(e=>e.getBoundingClientRect().height<250)),true,'showcase images are not constrained');
   await page.click('input[type=checkbox]'); await click('Save demo menu');
-  await visit('/place/demo-trattoria/menu?view=list'); await click('See Full Menu');
+  await visit('/place/demo-trattoria/menu?view=list');
   assert.equal(await page.$('#menu-item-demo-rigatoni'),null,'unavailable dish still shown');
   await visit('/app/demo/restaurant-showcase'); await click('Reset this demo for the next presentation');
   // Tabs are local state (replaceState): the URL keeps the tab across a reload, and Back leaves the place rather than the tab.

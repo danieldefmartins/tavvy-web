@@ -1,4 +1,6 @@
 import { menuAppearance, readDemoMenuAppearance } from '../../../lib/menuAppearance';
+import { loadDishListMenu } from '../../../lib/dishListMenu';
+import MenuViewSwitch from '../../../components/MenuViewSwitch';
 import { isDemoRestaurant, demoMenu, demoCategories, demoItems, readDemoCategories, recordDemoEvent, DEMO_HOME, DEMO_ORDER, DEMO_ORDER_KEY, DEMO_GUIDE } from '../../../lib/demoRestaurant';
 /**
  * Digital Services Page - Magazine Style
@@ -88,12 +90,6 @@ interface FeaturedDish {
   image_url: string | null;
 }
 
-interface PlacePhoto {
-  id: string;
-  url: string;
-  caption: string | null;
-}
-
 type MealPeriod = 'all' | 'breakfast' | 'lunch' | 'dinner' | 'all_day';
 
 type AllergenFilter = 'nut_free' | 'gluten_free' | 'dairy_free' | 'vegan' | 'vegetarian';
@@ -114,21 +110,6 @@ const MEAL_PERIOD_LABELS: Record<MealPeriod, string> = {
   all_day: 'All Day',
 };
 
-const DIETARY_ICONS: Record<string, string> = {
-  vegan: '🌱',
-  vegetarian: '🌱',
-  'gluten-free': '🌾',
-  gluten_free: '🌾',
-  gf: '🌾',
-  dairy_free: '🥛',
-  nut_free: '🌰',
-  spicy: '🌶️',
-  'spicy-2': '🌶️🌶️',
-  'spicy-3': '🌶️🌶️🌶️',
-  halal: '☕',
-  kosher: '✡️',
-};
-
 export default function MenuPage() {
   const {isDark}=useThemeContext();
   const [showOtherDishes,setShowOtherDishes]=useState(false);
@@ -146,13 +127,10 @@ export default function MenuPage() {
   const [loading, setLoading] = useState(true);
   const [noMenu, setNoMenu] = useState(false);
   const [activePeriod, setActivePeriod] = useState<MealPeriod>('all');
-  const [linkedPhotos, setLinkedPhotos] = useState<Record<string, PlacePhoto>>({});
-  const [expandedItem, setExpandedItem] = useState<string | null>(null);
   const [showAllergenPanel, setShowAllergenPanel] = useState(false);
   const [chefDish, setChefDish] = useState<FeaturedDish | null>(null);
   const [dayDish, setDayDish] = useState<FeaturedDish | null>(null);
   const [activeFilters, setActiveFilters] = useState<AllergenFilter[]>([]);
-  const [showFullMenu, setShowFullMenu] = useState(false);
 
   useEffect(() => {
     if (id) {
@@ -200,8 +178,9 @@ export default function MenuPage() {
         .maybeSingle();
 
       if (!menuData) {
-        setNoMenu(true);
-        setLoading(false);
+        const dishList = await loadDishListMenu(supabase, placeId);
+        if (!dishList) { setNoMenu(true); return; }
+        setMenu(dishList.menu as unknown as Menu); setCategories(dishList.categories as unknown as MenuCategory[]); setNoMenu(false);
         return;
       }
 
@@ -249,28 +228,6 @@ export default function MenuPage() {
         }));
 
         setCategories(categoriesWithItems);
-
-        // Load linked photos
-        const allPhotoIds: string[] = [];
-        (itemsData || []).forEach((item: any) => {
-          if (item.linked_photo_ids && Array.isArray(item.linked_photo_ids)) {
-            allPhotoIds.push(...item.linked_photo_ids);
-          }
-        });
-
-        if (allPhotoIds.length > 0) {
-          const uniqueIds = [...new Set(allPhotoIds)];
-          const { data: photosData } = await supabase
-            .from('place_photos')
-            .select('id, url, caption')
-            .in('id', uniqueIds);
-
-          if (photosData) {
-            const photoMap: Record<string, PlacePhoto> = {};
-            photosData.forEach((p: any) => { photoMap[p.id] = p; });
-            setLinkedPhotos(photoMap);
-          }
-        }
       }
     } catch (error) {
       console.error('[MenuPage] Error loading menu:', error);
@@ -301,11 +258,6 @@ export default function MenuPage() {
     return `$${price.toFixed(2)}`;
   };
 
-  const getDietaryIcons = (tags: string[] | null): string => {
-    if (!tags || tags.length === 0) return '';
-    return tags.map(tag => DIETARY_ICONS[tag.toLowerCase()] || '').filter(Boolean).join(' ');
-  };
-
   const itemMatchesFilters = (item:MenuItem) => dietaryMatch(item.dietary_tags,activeFilters)==='match';
   const matchingCount=periodCategories.reduce((total,c)=>total+c.items.filter(itemMatchesFilters).length,0);
   const filteredCategories=periodCategories.map(c=>({...c,items:c.items.filter(i=>showOtherDishes||itemMatchesFilters(i))})).filter(c=>c.items.length);
@@ -322,7 +274,6 @@ export default function MenuPage() {
     if (!router.isReady || loading || categories.length === 0) return;
     const dishId = router.query.dish as string;
     if (!dishId) return;
-    setShowFullMenu(true);
     setHighlightedDish(dishId);
     setTimeout(() => {
       const el = document.getElementById(`menu-item-${dishId}`);
@@ -365,9 +316,9 @@ export default function MenuPage() {
   };
 
   // Loading state
-  // The owner's menu design decides what opens first: Visual → the full-screen photo menu, text designs → this list.
+  // The owner decides what opens first. With photos only, this address always opens the photo menu.
   // ?view=list always stays here (the photo menu's list icon), and ?dish= carries over.
-  const opensAsPhotos = !!menu && appearance.entryView === 'photos' && router.query.view !== 'list';
+  const opensAsPhotos = !!menu && (!appearance.textEnabled || (appearance.entryView === 'photos' && router.query.view !== 'list'));
   useEffect(() => {
     if (!opensAsPhotos || !router.isReady) return;
     void router.replace(`/place/${id}/menu-gallery${typeof router.query.dish === 'string' ? `?dish=${encodeURIComponent(router.query.dish)}` : ''}`);
@@ -393,7 +344,7 @@ export default function MenuPage() {
         <Head>{isDemo && <meta name="robots" content="noindex,nofollow" />}
           <title>{placeName ? `${placeName} Menu` : 'Menu'} | Tavvy</title>
         </Head>
-        <div className="menu-container" data-menu-style={appearance.style}>
+        <div className="menu-container" data-menu-style={appearance.textStyle}>
         <nav className="menu-destination-nav" aria-label="Menu destinations">
           <Link href={placeHref}>← Back to restaurant</Link>
         </nav>
@@ -431,150 +382,11 @@ export default function MenuPage() {
 
       <style>{menuStyles.replace('@media (prefers-color-scheme: dark)', isDark ? '@media all' : '@media not all')}</style>
 
-      <div className="menu-container" data-menu-style={appearance.style}>
+      <div className="menu-container" data-menu-style={appearance.textStyle}>
         <nav className="menu-destination-nav" aria-label="Menu destinations">
           <Link href={placeHref}>← Back to restaurant</Link>
           {isDemo&&<Link href={DEMO_ORDER}>Try table ordering →</Link>}
         </nav>
-        {/* Cover Page — Visual, Luxury Landing */}
-        {appearance.inlinePhotos && menu?.show_cover && !showFullMenu && (
-          <div className="menu-cover-page">
-            {/* Full-Width Hero with Gradient Overlay */}
-            <div className="menu-hero">
-              <img
-                src={menu.cover_image_url || 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=800&q=80&fit=crop'}
-                alt={placeName}
-                className="menu-hero-img"
-              />
-              <div className="menu-hero-gradient" />
-              <div className="menu-hero-text">
-                <Link href={placeHref}>
-                  <h1 className="menu-hero-name" style={{ cursor: 'pointer' }}>{placeName}</h1>
-                </Link>
-                {menu.tagline && <p className="menu-hero-tagline">{menu.tagline}</p>}
-                {menu.welcome_message && (
-                  <p style={{ color: 'rgba(255,255,255,0.7)', fontSize: 14, fontStyle: 'italic', margin: '8px 0 0', maxWidth: 360 }}>
-                    {menu.welcome_message}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {/* See Full Menu CTA */}
-            <div className="menu-cover-cta-wrap">
-              <button className="menu-cover-cta" onClick={() => setShowFullMenu(true)}>
-                See Full Menu
-              </button>
-            </div>
-
-            {/* Visual Promo Tiles Grid */}
-            {(menu.happy_hour_enabled || chefDish || dayDish || menu.promo_banner_enabled || menu.seasonal_special_enabled) && (
-              <div className="menu-promo-grid">
-                {menu.happy_hour_enabled && menu.happy_hour_text && (
-                  <div className="menu-tile tile-happy-hour">
-                    <div className="menu-tile-bg-icon">🍸</div>
-                    <div className="menu-tile-content">
-                      <span className="menu-tile-label">Happy Hour</span>
-                      <span className="menu-tile-headline">{menu.happy_hour_text}</span>
-                      {menu.happy_hour_times && (
-                        <span className="menu-tile-sub">{menu.happy_hour_times}</span>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {chefDish && (
-                  <div
-                    className="menu-tile tile-chef"
-                    onClick={() => {
-                      setShowFullMenu(true);
-                      setTimeout(() => {
-                        const el = document.getElementById(`menu-item-${chefDish.id}`);
-                        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                      }, 100);
-                    }}
-                  >
-                    {chefDish.image_url ? (
-                      <img src={chefDish.image_url} alt={chefDish.name} className="menu-tile-img" />
-                    ) : (
-                      <div className="menu-tile-img-placeholder" />
-                    )}
-                    <div className="menu-tile-img-overlay" />
-                    <div className="menu-tile-content overlay-content">
-                      <span className="menu-tile-label">Chef&apos;s Pick</span>
-                      <span className="menu-tile-headline">{chefDish.name}</span>
-                      {(chefDish.price || chefDish.price_label) && (
-                        <span className="menu-tile-price">{formatPrice(chefDish.price, chefDish.price_label)}</span>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {dayDish && (
-                  <div
-                    className="menu-tile tile-day"
-                    onClick={() => {
-                      setShowFullMenu(true);
-                      setTimeout(() => {
-                        const el = document.getElementById(`menu-item-${dayDish.id}`);
-                        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                      }, 100);
-                    }}
-                  >
-                    {dayDish.image_url ? (
-                      <img src={dayDish.image_url} alt={dayDish.name} className="menu-tile-img" />
-                    ) : (
-                      <div className="menu-tile-img-placeholder" />
-                    )}
-                    <div className="menu-tile-img-overlay" />
-                    <div className="menu-tile-content overlay-content">
-                      <span className="menu-tile-label">Dish of the Day</span>
-                      <span className="menu-tile-headline">{dayDish.name}</span>
-                      {(dayDish.price || dayDish.price_label) && (
-                        <span className="menu-tile-price">{formatPrice(dayDish.price, dayDish.price_label)}</span>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {menu.promo_banner_enabled && menu.promo_banner_text && (
-                  <div className="menu-tile tile-promo">
-                    <div className="menu-tile-bg-icon">🎉</div>
-                    <div className="menu-tile-content">
-                      <span className="menu-tile-label">Special Offer</span>
-                      <span className="menu-tile-headline">{menu.promo_banner_text}</span>
-                    </div>
-                  </div>
-                )}
-
-                {menu.seasonal_special_enabled && menu.seasonal_special_text && (
-                  <div className="menu-tile tile-seasonal">
-                    <div className="menu-tile-bg-icon">🌿</div>
-                    <div className="menu-tile-content">
-                      <span className="menu-tile-label">Seasonal</span>
-                      <span className="menu-tile-headline">{menu.seasonal_special_text}</span>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Powered by footer on cover */}
-            <div className="menu-cover-footer">
-              <img src="/tavvy-logo-white.png" alt="Tavvy" style={{ height: 18, opacity: 0.5 }} />
-            </div>
-          </div>
-        )}
-
-        {/* Cover image (fallback when show_cover is off, or after user taps See Full Menu) */}
-        {(appearance.inlinePhotos && (!menu?.show_cover || showFullMenu) && menu?.cover_image_url) && (
-          <div className="menu-cover">
-            <img src={menu.cover_image_url} alt={`${placeName} menu`} className="menu-cover-img" />
-            <div className="menu-cover-overlay" />
-          </div>
-        )}
-
-        {(!appearance.inlinePhotos || !menu?.show_cover || showFullMenu) && (
         <>
         {/* ROW 1: Header */}
         <div className="menu-header">
@@ -583,7 +395,7 @@ export default function MenuPage() {
             <h1 className="menu-title">{menu?.name || `${placeName} Menu`}</h1>
             {placeName && <p className="menu-subtitle">{placeName}</p>}
           </div>
-          {appearance.galleryEnabled && <Link href={`/place/${id}/menu-gallery`} className="menu-gallery-link" aria-label="Photo menu" title="Photo menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></Link>}
+          {appearance.galleryEnabled && <MenuViewSwitch placeId={String(id)} current="text" />}
         </div>
 
         {/* ROW 2: Meal periods + filter icon */}
@@ -608,7 +420,7 @@ export default function MenuPage() {
               width: 36, height: 36, borderRadius: 8, border: activeFilters.length > 0 ? '2px solid #8A05BE' : '1px solid #ddd',
               background: activeFilters.length > 0 ? 'rgba(138,5,190,0.08)' : '#fff',
               cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
-              flexShrink: 0, position: 'relative',
+              flexShrink: 0, position: 'relative', marginLeft: 'auto',
             }}
             aria-label="Filters"
           >
@@ -642,16 +454,11 @@ export default function MenuPage() {
 
         {activeFilters.length>0&&<div className="dietary-result" role="status"><strong>{matchingCount} dishes match</strong><button onClick={()=>{setActiveFilters([]);setShowOtherDishes(false)}}>Clear filters</button><button aria-pressed={showOtherDishes} onClick={()=>setShowOtherDishes(!showOtherDishes)}>{showOtherDishes?'Show matches only':'Show other dishes'}</button><p>Matches use the restaurant’s dietary tags. Missing tags mean unknown. Ask the restaurant about allergies.</p></div>}
         {/* Categories & Items */}
-        {!appearance.inlinePhotos && <div className="menu-text-intro">{menu?.welcome_message && <p>{menu.welcome_message}</p>}{menu?.happy_hour_enabled && <p><strong>{menu.happy_hour_text}</strong> {menu.happy_hour_times}</p>}{menu?.promo_banner_enabled && <p>{menu.promo_banner_text}</p>}{menu?.seasonal_special_enabled && <p>{menu.seasonal_special_text}</p>}{chefDish && <p>Chef’s pick · <a href={`#menu-item-${chefDish.id}`}>{chefDish.name}</a></p>}{dayDish && <p>Dish of the day · <a href={`#menu-item-${dayDish.id}`}>{dayDish.name}</a></p>}</div>}
+        {<div className="menu-text-intro">{menu?.welcome_message && <p>{menu.welcome_message}</p>}{menu?.happy_hour_enabled && <p><strong>{menu.happy_hour_text}</strong> {menu.happy_hour_times}</p>}{menu?.promo_banner_enabled && <p>{menu.promo_banner_text}</p>}{menu?.seasonal_special_enabled && <p>{menu.seasonal_special_text}</p>}{chefDish && <p>Chef’s pick · <a href={`#menu-item-${chefDish.id}`}>{chefDish.name}</a></p>}{dayDish && <p>Dish of the day · <a href={`#menu-item-${dayDish.id}`}>{dayDish.name}</a></p>}</div>}
         <div className="menu-content">
           {filteredCategories.map(category => (
             <div key={category.id} className="menu-category">
               <div className="menu-category-header">
-                {appearance.inlinePhotos && category.image_url && (
-                  <div className="menu-category-img-wrap">
-                    <img src={category.image_url} alt={category.name} className="menu-category-img" />
-                  </div>
-                )}
                 <div className="menu-category-info">
                   <h2 className="menu-category-name">{category.name}</h2>
                   {category.description && (
@@ -662,19 +469,13 @@ export default function MenuPage() {
 
               <div className="menu-items">
                 {category.items.map(item => {
-                  const itemPhotos = (item.linked_photo_ids || [])
-                    .map(pid => linkedPhotos[pid])
-                    .filter(Boolean);
-                  const displayImage = appearance.inlinePhotos ? item.image_url || (itemPhotos.length > 0 ? itemPhotos[0].url : null) : null;
-                  const dietaryStr = getDietaryIcons(item.dietary_tags);
-                  const isExpanded = expandedItem === item.id;
                   const matchesFilter = itemMatchesFilters(item);
 
                   return (
                     <div
                       key={item.id}
                       id={`menu-item-${item.id}`}
-                      className={`menu-item ${displayImage ? 'has-image' : ''} ${isExpanded ? 'expanded' : ''} ${highlightedDish === item.id ? 'highlighted' : ''}`}
+                      className={`menu-item ${highlightedDish === item.id ? 'highlighted' : ''}`}
 
                     >
                       {!matchesFilter && <p className="dietary-unknown">{dietaryMatch(item.dietary_tags,activeFilters)==='unknown'?'Dietary information not confirmed for these filters':'Other dish — does not match selected filters'}</p>}
@@ -682,8 +483,8 @@ export default function MenuPage() {
                         <div className="menu-item-text">
                           <div className="menu-item-name-row">
                             {appearance.galleryEnabled ? <Link href={`/place/${id}/menu-gallery?dish=${item.id}`} className="menu-item-name">{item.name}</Link> : <span className="menu-item-name">{item.name}</span>}
-                            {item.is_popular && <span className="menu-badge popular" title="Popular">{appearance.inlinePhotos ? '🔥 Popular' : 'Popular'}</span>}
-                            {item.is_new && <span className="menu-badge new" title="New">{appearance.inlinePhotos ? '\u2728' : 'New'}</span>}
+                            {item.is_popular && <span className="menu-badge popular" title="Popular">Popular</span>}
+                            {item.is_new && <span className="menu-badge new" title="New">New</span>}
                             <button
                               className="menu-item-share"
                               onClick={(e) => handleShareItem(item, e)}
@@ -708,8 +509,8 @@ export default function MenuPage() {
                             {item.calories && (
                               <span className="menu-item-calories">{item.calories} cal</span>
                             )}
-                            {dietaryStr && (
-                              <span className="menu-item-dietary">{appearance.inlinePhotos ? dietaryStr : item.dietary_tags?.map(tag => tag.replace(/[-_]/g, ' ')).join(' · ')}</span>
+                            {!!item.dietary_tags?.length && (
+                              <span className="menu-item-dietary">{item.dietary_tags?.map(tag => tag.replace(/[-_]/g, ' ')).join(' · ')}</span>
                             )}
                             {item.order_url && (
                               <a
@@ -719,27 +520,13 @@ export default function MenuPage() {
                                 className="menu-item-order-btn"
                                 onClick={(e) => e.stopPropagation()}
                               >
-                                {appearance.inlinePhotos ? '🛒 Order' : 'Order'}
+                                Order
                               </a>
                             )}
                           </div>
                         </div>
-                        {displayImage && (
-                          appearance.galleryEnabled ? <Link href={`/place/${id}/menu-gallery?dish=${item.id}`} className="menu-item-img-wrap" aria-label={`View ${item.name} photos`}><img src={displayImage} alt={item.name} className="menu-item-img" /></Link> : <div className="menu-item-img-wrap"><img src={displayImage} alt={item.name} className="menu-item-img" /></div>
-                        )}
                       </div>
 
-                      {/* Expanded: show all linked photos */}
-                      {appearance.inlinePhotos && isExpanded && itemPhotos.length > 1 && (
-                        <div className="menu-item-photos">
-                          {itemPhotos.map(photo => (
-                            <div key={photo.id} className="menu-item-photo">
-                              <img src={photo.url} alt={photo.caption || item.name} />
-                              {photo.caption && <span className="menu-item-photo-cap">{photo.caption}</span>}
-                            </div>
-                          ))}
-                        </div>
-                      )}
                     </div>
                   );
                 })}
@@ -757,10 +544,9 @@ export default function MenuPage() {
         {/* Footer */}
         <div className="menu-footer">
           <p>Prices may vary. Ask your server for today&apos;s specials.</p>
-          {appearance.inlinePhotos ? <img src="/tavvy-logo-white.png" alt="Tavvy" style={{ height: 18, opacity: 0.5 }} /> : <span>Menu by Tavvy</span>}
+          <span>Menu by Tavvy</span>
         </div>
         </>
-        )}
       </div>
     </AppLayout>
   );
@@ -1597,6 +1383,7 @@ const menuStyles = `
 .menu-container:not([data-menu-style="visual"]) .menu-category-name{text-transform:none;letter-spacing:0}
 .menu-container[data-menu-style="clean_white"] .menu-item-desc,.menu-container[data-menu-style="clean_white"] .menu-category-desc,.menu-container[data-menu-style="clean_white"] .menu-text-intro{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-style:normal}
 .menu-container:not([data-menu-style="visual"]) .menu-footer{font-style:normal;font-size:12px;line-height:1.6}
+.menu-container .menu-item-name-row{flex-wrap:nowrap;align-items:flex-start}.menu-container .menu-item-name{min-width:0}.menu-container .menu-item-share{margin-left:auto;flex-shrink:0}
 .menu-text-intro a{color:inherit;text-underline-offset:3px}
 .menu-container:not([data-menu-style="visual"]) .menu-item-share{color:#635d53;opacity:1;min-height:36px;min-width:36px}
 .menu-container:not([data-menu-style="visual"]) .menu-item-dietary{letter-spacing:0}

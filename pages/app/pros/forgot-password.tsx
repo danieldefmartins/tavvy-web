@@ -15,7 +15,7 @@ import { useTranslation } from 'next-i18next';
 import { serverSideTranslations } from 'next-i18next/serverSideTranslations';
 
 export default function ProsForgotPasswordScreen() {
-  const { theme } = useThemeContext();
+  const { theme, isDark } = useThemeContext();
   const { t } = useTranslation('common');
   const router = useRouter();
   const { locale } = router;
@@ -76,7 +76,7 @@ export default function ProsForgotPasswordScreen() {
 
           <div className="logo-container">
             <img
-              src="/brand/logo-horizontal.png"
+              src={isDark ? '/tavvy-logo-white.png' : '/tavvy-logo-dark.png'}
               alt="TavvY"
               className="logo"
             />

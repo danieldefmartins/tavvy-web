@@ -1,5 +1,20 @@
 # Tavvy current engineering status
 
+## Two menus, rides and tool cleanup — December 26, 2026 (web released)
+
+Every restaurant has a text menu and an illustrated menu from the same dishes, with a Text | Photos
+switch. A verified owner can keep one (`lib/menuAppearance.ts`: `photo_gallery_enabled=false` is text
+only, `style='photos_only'` is photos only; no database change). Dishes without the restaurant's own
+photo, and stock photos, show a picture marked "Illustration" (`lib/dishIllustration.ts`,
+`public/images/dishes`, Unsplash and Tavvy images). Places with only a dish list
+(`restaurant_menu_items`) get both menus read-only (`lib/dishListMenu.ts`). Rides lists only real ride
+types; ride pages use the shared review answer. Realtors, On The Go, Experiences and Happening Now are
+left out of the tool list until they have content (`TOOLS_WAITING_FOR_CONTENT`); events also need
+working Ticketmaster and PredictHQ keys. The placeholder Collections page was removed.
+
+Checks: TypeScript, production build, rule tests, and browser tests for menu design and owner access. `restaurant-demo`
+still expects the previous review rows.
+
 ## Reviews: the short answer — December 26, 2026 (web released)
 
 Branch `feature/review-look-20261226`. Search cards and the place Overview now open with a

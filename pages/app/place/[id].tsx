@@ -1,4 +1,5 @@
 import {serverSideTranslations} from 'next-i18next/serverSideTranslations';
+import { placeHasMenu } from '../../../lib/dishListMenu';
 import {useReleaseCopy} from '../../../hooks/useReleaseCopy';
 /**
  * Place detail — the live page, now rendered with the agreed signal-review design
@@ -124,8 +125,7 @@ function PlaceDetailContent({resolvedPlaceId}:{resolvedPlaceId?:string}) {
   useEffect(() => {
     if (!placeUuid) { setHasActiveMenu(false); return; }
     let cancelled = false;
-    supabase.from('menus').select('id').eq('place_id', placeUuid).eq('is_active', true).limit(1).maybeSingle()
-      .then(({ data: menu }) => { if (!cancelled) setHasActiveMenu(!!menu); });
+    placeHasMenu(supabase, placeUuid).then(has => { if (!cancelled) setHasActiveMenu(has); }).catch(() => undefined);
     return () => { cancelled = true; };
   }, [placeUuid]);
 
@@ -185,7 +185,8 @@ function PlaceDetailContent({resolvedPlaceId}:{resolvedPlaceId?:string}) {
   if (!cruiseVenue) actions.push({ key: 'story', label: 'Add Story' });
   actions.push({ key: 'share', label: 'Share' });
 
-  const meta = cruiseVenue ? [cruiseVenue.kind.replace(/_/g,' '),cruiseVenue.ship_name,cruiseVenue.deck_label].filter(Boolean).join(' · ') : [p.subcategory || TYPE_LABEL[p.category] || 'Place', p.city, p.region].filter(Boolean).join(' · ');
+  const subcategoryLabel = typeof p.subcategory === 'string' ? p.subcategory.replace(/_/g, ' ') : p.subcategory;
+  const meta = cruiseVenue ? [cruiseVenue.kind.replace(/_/g,' '),cruiseVenue.ship_name,cruiseVenue.deck_label].filter(Boolean).join(' · ') : [subcategoryLabel || TYPE_LABEL[p.category] || 'Place', p.city, p.region].filter(Boolean).join(' · ');
   const directions = cruiseVenue ? undefined : p.latitude && p.longitude
     ? `https://www.google.com/maps/dir/?api=1&destination=${p.latitude},${p.longitude}`
     : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([p.name, p.street, p.city, p.region].filter(Boolean).join(' '))}`;
@@ -219,7 +220,7 @@ function PlaceDetailContent({resolvedPlaceId}:{resolvedPlaceId?:string}) {
       ...(!cruiseVenue && (p.street || p.city) ? [{ icon: '📍', main: [p.street, p.city, p.region].filter(Boolean).join(', '), act: 'Directions', href: directions }] : []),
       ...(p.openLine || hoursPairs.length ? [{ icon: '🕐', main: p.openLine || 'Hours', hours: hoursPairs.length ? hoursPairs : undefined }] : []),
       ...(p.phone ? [{ icon: '📞', main: p.phone, href: `tel:${String(p.phone).replace(/[^0-9+]/g, '')}` }] : []),
-      { icon: '🏷️', main: [TYPE_LABEL[p.category] || 'Place', p.subcategory].filter(Boolean).join(' · ') },
+      { icon: '🏷️', main: [TYPE_LABEL[p.category] || 'Place', subcategoryLabel].filter(Boolean).join(' · ') },
     ],
     reviews: recentReviews,
     reviewsStatus: data.recentReviewsStatus,

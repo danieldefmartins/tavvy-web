@@ -65,6 +65,8 @@ const nextConfig = withPWA({
   // Redirect old /card/ URLs to new format
   async redirects() {
     return [
+      // Collections live inside Saved; the old address only showed made-up lists.
+      { source: '/app/collections', destination: '/app/saved', permanent: false },
       {
         source: '/',
         destination: '/app',

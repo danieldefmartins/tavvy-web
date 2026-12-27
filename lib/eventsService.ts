@@ -5,6 +5,7 @@
  */
 
 import { supabase } from './supabaseClient';
+import { loadCommunityEvents, eventDateRange } from './eventDiscovery';
 
 // API Keys
 const TICKETMASTER_API_KEY = process.env.NEXT_PUBLIC_TICKETMASTER_API_KEY || '';
@@ -93,6 +94,7 @@ export async function fetchTicketmasterEvents(
   startDate?: string,
   endDate?: string
 ): Promise<TavvyEvent[]> {
+  if (!TICKETMASTER_API_KEY) return [];
   try {
     const params = new URLSearchParams({
       apikey: TICKETMASTER_API_KEY,
@@ -104,10 +106,10 @@ export async function fetchTicketmasterEvents(
     });
 
     if (startDate) {
-      params.append('startDateTime', `${startDate}T00:00:00Z`);
+      params.append('startDateTime', new Date(startDate).toISOString().replace(/\.\d{3}Z$/, 'Z'));
     }
     if (endDate) {
-      params.append('endDateTime', `${endDate}T23:59:59Z`);
+      params.append('endDateTime', new Date(endDate).toISOString().replace(/\.\d{3}Z$/, 'Z'));
     }
 
     const response = await fetch(
@@ -200,6 +202,7 @@ export async function fetchPredictHQEvents(
   startDate?: string,
   endDate?: string
 ): Promise<TavvyEvent[]> {
+  if (!PREDICTHQ_API_KEY) return [];
   try {
     const radiusKm = Math.round(radiusMiles * 1.60934);
     
@@ -274,74 +277,8 @@ export async function fetchPredictHQEvents(
 // TAVVY COMMUNITY EVENTS
 // ============================================================================
 
-export async function fetchTavvyEvents(
-  lat: number,
-  lng: number,
-  radiusMiles: number = 50,
-  startDate?: string,
-  endDate?: string
-): Promise<TavvyEvent[]> {
-  try {
-    // Calculate bounding box
-    const DEGREES_PER_MILE = 0.0145;
-    const boxSize = radiusMiles * DEGREES_PER_MILE;
-
-    let query = supabase
-      .from('tavvy_events')
-      .select('*')
-      .eq('source', 'tavvy')
-      .gte('lat', lat - boxSize)
-      .lte('lat', lat + boxSize)
-      .gte('lng', lng - boxSize)
-      .lte('lng', lng + boxSize)
-      .gte('start_time', startDate || new Date().toISOString())
-      .order('start_time', { ascending: true })
-      .limit(50);
-
-    if (endDate) {
-      query = query.lte('start_time', endDate);
-    }
-
-    const { data, error } = await query;
-
-    if (error) {
-      // Silently handle missing table - this is expected if tavvy_events hasn't been created yet
-      if (error.code === 'PGRST205' || error.message?.includes('does not exist')) {
-        console.log('[Events] tavvy_events table not found, skipping community events');
-      } else {
-        console.error('[Events] Error fetching Tavvy events:', error);
-      }
-      return [];
-    }
-
-    return (data || []).map((event): TavvyEvent => ({
-      id: event.id,
-      source: 'tavvy',
-      source_id: event.source_id,
-      title: event.title,
-      description: event.description,
-      start_time: event.start_time,
-      end_time: event.end_time,
-      venue_name: event.venue_name,
-      address: event.address,
-      city: event.city,
-      state: event.state,
-      country: event.country,
-      lat: event.lat,
-      lng: event.lng,
-      category: event.category,
-      image_url: event.image_url,
-      url: event.url,
-      price_min: event.price_min,
-      price_max: event.price_max,
-      currency: event.currency || 'USD',
-      popularity: event.verified ? 80 : 40,
-      verified: event.verified,
-    }));
-  } catch (error) {
-    console.error('[Events] Error fetching Tavvy events:', error);
-    return [];
-  }
+export async function fetchTavvyEvents(lat: number, lng: number, radiusMiles: number = 50, startDate?: string, endDate?: string): Promise<TavvyEvent[]> {
+  return loadCommunityEvents(supabase, { lat, lng, radiusMiles, startDate, endDate });
 }
 
 // ============================================================================
@@ -533,41 +470,16 @@ export async function getHappeningNowEvents(options: GetHappeningNowOptions): Pr
     limit = 50,
   } = options;
 
-  // Calculate date range based on time filter
-  const now = new Date();
-  let startDate = now.toISOString().split('T')[0];
-  let endDate: string | undefined;
-
-  switch (timeFilter) {
-    case 'tonight':
-      endDate = startDate;
-      break;
-    case 'weekend':
-      const daysUntilSunday = 7 - now.getDay();
-      const sunday = new Date(now);
-      sunday.setDate(sunday.getDate() + daysUntilSunday);
-      endDate = sunday.toISOString().split('T')[0];
-      break;
-    case 'week':
-      const nextWeek = new Date(now);
-      nextWeek.setDate(nextWeek.getDate() + 7);
-      endDate = nextWeek.toISOString().split('T')[0];
-      break;
-    default:
-      // 'all' - next 30 days
-      const nextMonth = new Date(now);
-      nextMonth.setDate(nextMonth.getDate() + 30);
-      endDate = nextMonth.toISOString().split('T')[0];
-  }
+  const { startDate, endDate } = eventDateRange(timeFilter);
 
   console.log(`[Events] Fetching events: lat=${lat}, lng=${lng}, radius=${radiusMiles}mi, filter=${timeFilter}`);
 
   // Fetch from all providers in parallel
-  const [ticketmasterEvents, predictHQEvents, tavvyEvents] = await Promise.all([
+  const [ticketmasterEvents, predictHQEvents, tavvyEvents] = (await Promise.allSettled([
     fetchTicketmasterEvents(lat, lng, radiusMiles, startDate, endDate),
     fetchPredictHQEvents(lat, lng, radiusMiles, startDate, endDate),
     fetchTavvyEvents(lat, lng, radiusMiles, startDate, endDate),
-  ]);
+  ])).map(result => (result.status === 'fulfilled' ? result.value : []));
 
   console.log(`[Events] Fetched: TM=${ticketmasterEvents.length}, PHQ=${predictHQEvents.length}, Tavvy=${tavvyEvents.length}`);
 
