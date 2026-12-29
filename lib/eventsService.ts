@@ -8,11 +8,12 @@ import { supabase } from './supabaseClient';
 import { loadCommunityEvents, eventDateRange } from './eventDiscovery';
 
 // API Keys
-const TICKETMASTER_API_KEY = process.env.NEXT_PUBLIC_TICKETMASTER_API_KEY || '';
 const PREDICTHQ_API_KEY = process.env.NEXT_PUBLIC_PREDICTHQ_API_KEY || '';
 
 // Canonical Event Type
 export interface TavvyEvent {
+  /** The day is known but not the hour. */
+  no_time?: boolean;
   id: string;
   source: 'ticketmaster' | 'predicthq' | 'tavvy';
   source_id: string;
@@ -94,27 +95,15 @@ export async function fetchTicketmasterEvents(
   startDate?: string,
   endDate?: string
 ): Promise<TavvyEvent[]> {
-  if (!TICKETMASTER_API_KEY) return [];
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL, anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!base || !anon) return [];
   try {
-    const params = new URLSearchParams({
-      apikey: TICKETMASTER_API_KEY,
-      latlong: `${lat},${lng}`,
-      radius: radiusMiles.toString(),
-      unit: 'miles',
-      size: '50',
-      sort: 'date,asc',
-    });
-
-    if (startDate) {
-      params.append('startDateTime', new Date(startDate).toISOString().replace(/\.\d{3}Z$/, 'Z'));
-    }
-    if (endDate) {
-      params.append('endDateTime', new Date(endDate).toISOString().replace(/\.\d{3}Z$/, 'Z'));
-    }
-
-    const response = await fetch(
-      `https://app.ticketmaster.com/discovery/v2/events.json?${params.toString()}`
-    );
+    // The lookup runs on our server, so the Ticketmaster key never reaches the app.
+    const params = new URLSearchParams({ lat: lat.toFixed(2), lng: lng.toFixed(2), radius: String(Math.round(radiusMiles)) });
+    const hour = (value: string) => new Date(value).toISOString().slice(0, 14) + '00:00Z';
+    if (startDate) params.set('start', hour(startDate));
+    if (endDate) params.set('end', hour(endDate));
+    const response = await fetch(`${base}/functions/v1/ticketmaster-events?${params}`, { headers: { apikey: anon, Authorization: `Bearer ${anon}` } });
 
     if (!response.ok) {
       console.error('[Events] Ticketmaster API error:', response.status);
@@ -138,6 +127,7 @@ export async function fetchTicketmasterEvents(
         description: event.description,
         start_time: event.dates?.start?.dateTime || 
           `${event.dates?.start?.localDate}T${event.dates?.start?.localTime || '00:00:00'}`,
+        no_time: !event.dates?.start?.dateTime && !event.dates?.start?.localTime,
         end_time: event.dates?.end?.dateTime,
         venue_name: venue?.name,
         address: venue?.address?.line1,
@@ -484,7 +474,7 @@ export async function getHappeningNowEvents(options: GetHappeningNowOptions): Pr
   console.log(`[Events] Fetched: TM=${ticketmasterEvents.length}, PHQ=${predictHQEvents.length}, Tavvy=${tavvyEvents.length}`);
 
   // Combine all events
-  let allEvents = [...ticketmasterEvents, ...predictHQEvents, ...tavvyEvents];
+  let allEvents = [...ticketmasterEvents, ...predictHQEvents, ...tavvyEvents].filter(event => (event.lat == null || event.lng == null || calculateDistance(lat, lng, event.lat, event.lng) <= radiusMiles) && Number.isFinite(Date.parse(event.start_time)) && Date.parse(event.start_time) >= (event.no_time ? new Date(startDate).setHours(0, 0, 0, 0) : Date.parse(startDate)) && Date.parse(event.start_time) < Date.parse(endDate));
 
   // Filter by category if specified
   if (category && category !== 'all') {
@@ -505,7 +495,10 @@ export async function getHappeningNowEvents(options: GetHappeningNowOptions): Pr
     console.log(`[Events] Coverage fill: TM has ${ticketmasterCount}, total ${rankedEvents.length}`);
   }
 
-  return rankedEvents.slice(0, limit);
+  // The same show on several nights is listed once, on its next date.
+  const seen = new Set<string>();
+  const once = [...rankedEvents].sort((a, b) => Date.parse(a.start_time) - Date.parse(b.start_time)).filter(event => { const name = `${event.title}|${event.venue_name || ''}`.toLowerCase(); if (seen.has(name)) return false; seen.add(name); return true; });
+  return once.slice(0, limit);
 }
 
 // ============================================================================

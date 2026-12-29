@@ -4,10 +4,11 @@ export async function fetchVerifiedProviderEvent(identifier: string, fetcher: ty
   const match = /^(tm|phq)_([A-Za-z0-9_-]{1,200})$/.exec(identifier);
   if (!match) throw new Error('Unsupported event identifier.');
   const [, provider, id] = match;
-  const key = provider === 'tm' ? process.env.TICKETMASTER_API_KEY || process.env.NEXT_PUBLIC_TICKETMASTER_API_KEY : process.env.PREDICTHQ_API_KEY || process.env.NEXT_PUBLIC_PREDICTHQ_API_KEY;
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL, anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const key = provider === 'tm' ? base && anon : process.env.PREDICTHQ_API_KEY || process.env.NEXT_PUBLIC_PREDICTHQ_API_KEY;
   if (!key) throw new Error('This event provider is not configured.');
-  const url = provider === 'tm' ? `https://app.ticketmaster.com/discovery/v2/events/${encodeURIComponent(id)}.json?apikey=${encodeURIComponent(key)}` : `https://api.predicthq.com/v1/events/?id=${encodeURIComponent(id)}&limit=1`;
-  const response = await fetcher(url, { headers: provider === 'phq' ? { Authorization: `Bearer ${key}`, Accept: 'application/json' } : { Accept: 'application/json' }, signal: AbortSignal.timeout(15000), redirect: 'error' });
+  const url = provider === 'tm' ? `${base}/functions/v1/ticketmaster-events?id=${encodeURIComponent(id)}` : `https://api.predicthq.com/v1/events/?id=${encodeURIComponent(id)}&limit=1`;
+  const response = await fetcher(url, { headers: provider === 'phq' ? { Authorization: `Bearer ${key}`, Accept: 'application/json' } : { Accept: 'application/json', apikey: anon!, Authorization: `Bearer ${anon}` }, signal: AbortSignal.timeout(15000), redirect: 'error' });
   if (!response.ok) throw new Error('The event provider could not verify this event.');
   const payload = await response.json();
   const event = provider === 'tm' ? payload : payload.results?.find((row: any) => row.id === id);

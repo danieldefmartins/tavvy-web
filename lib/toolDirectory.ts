@@ -30,7 +30,7 @@ export const toolKey = (id: string) => id === 'digital-card' ? 'ecard' : id === 
  * Tools with nothing to show yet, so they are left out of the directory. Their pages still work for
  * businesses that sign up there. Take one off this list once it has real content.
  */
-export const TOOLS_WAITING_FOR_CONTENT = ['realtors', 'onthego', 'experiences', 'happening'];
+export const TOOLS_WAITING_FOR_CONTENT = ['realtors', 'onthego', 'experiences'];
 export const toolMatches = (id: string, query: string, ...translated: string[]) => {
   if (TOOLS_WAITING_FOR_CONTENT.includes(toolKey(id))) return false;
   const detail = TOOL_DETAILS[toolKey(id)];
